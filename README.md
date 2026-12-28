@@ -26,7 +26,7 @@ Asistente de escritorio open source con **Isla Dinámica a 60 FPS** para Windows
 Requiere **Python 3.10+** en Windows.
 
 ```bash
-git clone https://github.com/<tu-usuario>/lumi-assistant.git
+git clone https://github.com/Octa12416/lumi-assistant.git
 cd lumi-assistant
 pip install -r requirements.txt
 ```
