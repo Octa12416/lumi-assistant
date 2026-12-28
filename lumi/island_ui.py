@@ -791,7 +791,11 @@ class LumiIsland(QWidget):
         self.ultimos_enlaces = extraer_enlaces(respuesta)
 
         self.lbl_prompt.setText(f"· {prompt[:40]}" if prompt else "")
-        self.response_view.setHtml(texto_a_html_con_links(respuesta))
+        cuerpo_html = ""
+        if prompt:
+            cuerpo_html += f"<div style='color:#D6B49B; font-size:11px; margin-bottom:5px;'><b>Vos:</b> {html.escape(prompt)}</div>"
+        cuerpo_html += f"<div>{texto_a_html_con_links(respuesta)}</div>"
+        self.response_view.setHtml(cuerpo_html)
 
         while self.links_lay.count():
             item = self.links_lay.takeAt(0)
@@ -822,7 +826,14 @@ class LumiIsland(QWidget):
         else:
             self.links_container.hide()
 
-        self.expandir(por_clic=True)
+        # No abrir en grande automáticamente si el usuario no tiene la isla abierta
+        if self.modo == "expanded":
+            extra_h = min(92, len(self.ultimos_enlaces) * 32)
+            if self._cancion_spotify is not None:
+                extra_h += 38
+            self._animar_a(EXPANDED_W, EXPANDED_H + extra_h, duracion=260)
+        else:
+            self.colapsar(forzar=False)
 
     def _accion_voz(self) -> None:
         if self.hablando:
