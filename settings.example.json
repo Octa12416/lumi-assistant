@@ -1,0 +1,21 @@
+{
+  "proveedor_voz": "edge",
+  "voz_neural": "es-AR-ElenaNeural",
+  "velocidad_voz": 8,
+  "elevenlabs_api_key": "",
+  "elevenlabs_voice_id": "EXAVITQu4vr4xnSDxMaL",
+  "elevenlabs_model": "eleven_flash_v2_5",
+  "leer_respuestas": true,
+  "idioma_stt": "es-AR",
+  "tecla_activacion": "F8",
+  "wake_word_activo": true,
+  "wake_words": ["hey lumi", "ey lumi", "oye lumi", "hola lumi", "ok lumi", "lumi"],
+  "sensibilidad_mic": 300,
+  "lumi_color": "naranja",
+  "lumi_traje": "ninguno",
+  "modo_pill": "lumi_y_hora",
+  "hover_para_abrir": true,
+  "hover_abrir_ms": 130,
+  "hover_cerrar_ms": 440,
+  "usar_servidor_compartido": true
+}
