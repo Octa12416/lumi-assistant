@@ -998,8 +998,9 @@ class LumiHubWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if not self._cerrando_app:
+            # Al tocar X, cierra la ventana y la saca de la barra de tareas (queda en la bandeja del sistema)
             event.ignore()
-            self.showMinimized()
+            self.hide()
         else:
             super().closeEvent(event)
 

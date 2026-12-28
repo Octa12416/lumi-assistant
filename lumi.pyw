@@ -205,8 +205,7 @@ class LumiController:
     def iniciar(self) -> None:
         aplicar_inicio_windows(self.settings.iniciar_con_windows)
         self.island.show()
-        # La ventana de configuración aparece en la barra de tareas (minimizada) lista para abrir
-        self.hub.showMinimized()
+        # La ventana de configuración queda cerrada hasta abrirla desde la bandeja del sistema o ⚙️ Config
         threading.Thread(target=self._loop_tecla_voz, daemon=True).start()
         self.wake_listener.iniciar()
         if self.settings.leer_respuestas:
