@@ -5,12 +5,13 @@ from __future__ import annotations
 import html
 import math
 import re
+import threading
 import webbrowser
 from datetime import datetime
 from typing import Callable
 
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QApplication,
     QGraphicsDropShadowEffect,
@@ -30,6 +31,7 @@ from lumi.settings import LumiSettings
 from lumi.spotify_tracker import (
     CancionSpotify,
     obtener_cancion_spotify,
+    obtener_portada_cancion,
     spotify_anterior,
     spotify_play_pause,
     spotify_siguiente,
@@ -162,8 +164,8 @@ def crear_icono_lumi() -> QIcon:
             ear.closeSubpath()
             p.drawPath(ear)
 
-        # Cuerpo
-        p.drawEllipse(QPointF(cx, cy), rx, ry)
+        # Cuerpo malvavisco (squircle suave)
+        p.drawRoundedRect(QRectF(cx - rx, cy - ry, rx * 2, ry * 2), rx * 0.64, ry * 0.64)
 
         # Ojos grandes expresivos (sin boca)
         p.setPen(Qt.PenStyle.NoPen)
@@ -179,6 +181,113 @@ def crear_icono_lumi() -> QIcon:
         p.end()
         icon.addPixmap(pix)
     return icon
+
+
+class MediaVectorButton(QWidget):
+    """Botón multimedia vectorial puro en naranja sin fondo ni emojis (prev | pause | next)."""
+
+    clicked = Signal()
+
+    def __init__(self, tipo: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tipo = tipo  # "prev" | "pause" | "next"
+        self._hover = False
+        self.setFixedSize(26, 26)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        col = QColor("#FFEDD5") if self._hover else QColor("#FB923C")
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(col)
+
+        w, h = float(self.width()), float(self.height())
+        cy = h / 2.0
+
+        if self.tipo == "prev":
+            # Barra vertical izquierda + triángulo apuntando a la izquierda
+            p.drawRoundedRect(QRectF(5.5, cy - 5.5, 2.2, 11.0), 1.0, 1.0)
+            tri = QPolygonF([
+                QPointF(8.8, cy),
+                QPointF(18.5, cy - 5.8),
+                QPointF(18.5, cy + 5.8),
+            ])
+            p.drawPolygon(tri)
+        elif self.tipo == "next":
+            # Triángulo apuntando a la derecha + barra vertical derecha
+            tri = QPolygonF([
+                QPointF(17.2, cy),
+                QPointF(7.5, cy - 5.8),
+                QPointF(7.5, cy + 5.8),
+            ])
+            p.drawPolygon(tri)
+            p.drawRoundedRect(QRectF(18.3, cy - 5.5, 2.2, 11.0), 1.0, 1.0)
+        else:
+            # Pausa (dos barras redondeadas limpias)
+            p.drawRoundedRect(QRectF(8.0, cy - 6.0, 3.2, 12.0), 1.4, 1.4)
+            p.drawRoundedRect(QRectF(14.8, cy - 6.0, 3.2, 12.0), 1.4, 1.4)
+
+
+class AlbumCoverWidget(QWidget):
+    """Portada redondeada de la canción (36x36) con fallback vectorial naranja."""
+
+    def __init__(self, size: int = 36, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(size, size)
+        self._pixmap: QPixmap | None = None
+
+    def set_image_bytes(self, data: bytes | None) -> None:
+        if data:
+            pix = QPixmap()
+            if pix.loadFromData(data):
+                self._pixmap = pix.scaled(
+                    self.width(),
+                    self.height(),
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self.update()
+                return
+        self._pixmap = None
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        r = QRectF(0, 0, self.width(), self.height())
+        clip = QPainterPath()
+        clip.addRoundedRect(r, 8.0, 8.0)
+        p.setClipPath(clip)
+
+        if self._pixmap is not None:
+            dx = (self.width() - self._pixmap.width()) // 2
+            dy = (self.height() - self._pixmap.height()) // 2
+            p.drawPixmap(dx, dy, self._pixmap)
+        else:
+            p.fillRect(r, QColor("#261710"))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#FB923C"))
+            # Nota musical vectorial limpia
+            p.drawEllipse(QPointF(14, 24), 4.0, 3.2)
+            p.drawRoundedRect(QRectF(16.8, 10, 2.2, 14), 1.0, 1.0)
+            p.drawRoundedRect(QRectF(16.8, 10, 8.0, 3.0), 1.2, 1.2)
 
 
 class SpeechBubbleWidget(QWidget):
@@ -287,6 +396,7 @@ class LumiIsland(QWidget):
     sig_hablando = Signal(bool)
     sig_mostrar_respuesta = Signal(str, str)
     sig_sync_hero = Signal(str, str)
+    sig_portada_lista = Signal(object)
 
     def __init__(
         self,
@@ -453,29 +563,37 @@ class LumiIsland(QWidget):
         stage_row.addWidget(self.bubble, 1)
         exp_lay.addLayout(stage_row, 1)
 
-        # Barra dinámica de Spotify (solo si Spotify.exe está reproduciendo)
+        # Píldora dinámica de Spotify debajo de Lumi (portada + título/artista + controles naranjas sin fondo)
         self.spotify_bar = QWidget()
         self.spotify_bar.setStyleSheet(
-            "background-color: #11241A; border: 1px solid #1E4631; border-radius: 10px;"
+            "background-color: #151214; border: 1px solid #3D2314; border-radius: 14px;"
         )
         sp_lay = QHBoxLayout(self.spotify_bar)
-        sp_lay.setContentsMargins(9, 4, 8, 4)
-        sp_lay.setSpacing(6)
+        sp_lay.setContentsMargins(8, 6, 10, 6)
+        sp_lay.setSpacing(10)
 
-        self.lbl_spotify = QLabel("🎵 Spotify")
-        self.lbl_spotify.setStyleSheet("color: #4ADE80; font-size: 11px; font-weight: 600; border: none; background: transparent;")
-        sp_lay.addWidget(self.lbl_spotify, 1)
+        self.album_cover = AlbumCoverWidget(size=36)
+        sp_lay.addWidget(self.album_cover)
 
-        for sym, fn in (("⏮", spotify_anterior), ("⏯", spotify_play_pause), ("⏭", spotify_siguiente)):
-            b = QPushButton(sym)
-            b.setFixedSize(24, 22)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setStyleSheet(
-                "QPushButton { background: #193727; color: #DCFCE7; border: none; border-radius: 6px; font-size: 11px; }"
-                "QPushButton:hover { background: #22C55E; color: #052E16; }"
-            )
-            b.clicked.connect(fn)
-            sp_lay.addWidget(b)
+        sp_txt_col = QVBoxLayout()
+        sp_txt_col.setContentsMargins(0, 0, 0, 0)
+        sp_txt_col.setSpacing(1)
+        self.lbl_spotify_title = QLabel("Canción")
+        self.lbl_spotify_title.setStyleSheet(
+            "color: #FFF7ED; font-family: 'Segoe UI Semibold'; font-size: 12px; border: none; background: transparent;"
+        )
+        self.lbl_spotify_artist = QLabel("Artista")
+        self.lbl_spotify_artist.setStyleSheet(
+            "color: #D6B49B; font-size: 10px; border: none; background: transparent;"
+        )
+        sp_txt_col.addWidget(self.lbl_spotify_title)
+        sp_txt_col.addWidget(self.lbl_spotify_artist)
+        sp_lay.addLayout(sp_txt_col, 1)
+
+        for tipo, fn in (("prev", spotify_anterior), ("pause", spotify_play_pause), ("next", spotify_siguiente)):
+            btn_m = MediaVectorButton(tipo)
+            btn_m.clicked.connect(fn)
+            sp_lay.addWidget(btn_m)
 
         self.spotify_bar.hide()
         exp_lay.addWidget(self.spotify_bar)
@@ -536,6 +654,7 @@ class LumiIsland(QWidget):
         self.sig_estado_pensando.connect(self._on_estado_pensando)
         self.sig_hablando.connect(self._on_hablando)
         self.sig_mostrar_respuesta.connect(self._on_mostrar_respuesta)
+        self.sig_portada_lista.connect(self.album_cover.set_image_bytes)
 
         self.aplicar_preferencias_pill(animar=False)
 
@@ -707,7 +826,7 @@ class LumiIsland(QWidget):
             self._set_mascot("hover" if not por_clic else "idle")
         extra_h = min(92, len(self.ultimos_enlaces) * 32)
         if self._cancion_spotify is not None:
-            extra_h += 38
+            extra_h += 54
         self._animar_a(EXPANDED_W, EXPANDED_H + extra_h, duracion=300)
 
     def colapsar(self, forzar: bool = False) -> None:
@@ -830,7 +949,7 @@ class LumiIsland(QWidget):
         if self.modo == "expanded":
             extra_h = min(92, len(self.ultimos_enlaces) * 32)
             if self._cancion_spotify is not None:
-                extra_h += 38
+                extra_h += 54
             self._animar_a(EXPANDED_W, EXPANDED_H + extra_h, duracion=260)
         else:
             self.colapsar(forzar=False)
@@ -865,17 +984,30 @@ class LumiIsland(QWidget):
         if cambio:
             self._cancion_spotify = cancion
             if cancion is not None:
-                self.lbl_spotify.setText(f"🎵  {cancion.texto_completo}")
+                tit = cancion.titulo if len(cancion.titulo) <= 30 else cancion.titulo[:29] + "…"
+                art = cancion.artista if len(cancion.artista) <= 34 else cancion.artista[:33] + "…"
+                self.lbl_spotify_title.setText(tit)
+                self.lbl_spotify_artist.setText(art)
+                self.album_cover.set_image_bytes(None)
                 self.spotify_bar.show()
+
+                # Descargar portada de álbum en segundo plano sin trabar la UI
+                def _cargar_portada(a=cancion.artista, t=cancion.titulo):
+                    raw = obtener_portada_cancion(a, t)
+                    self.sig_portada_lista.emit(raw)
+
+                threading.Thread(target=_cargar_portada, daemon=True).start()
+
                 if self.modo in ("pill", "expanded") and not self.hablando and not self.input_edit.text().strip():
                     self._set_mascot("music")
             else:
                 self.spotify_bar.hide()
+                self.album_cover.set_image_bytes(None)
                 if self.modo in ("pill", "expanded") and not self.hablando and not self.input_edit.text().strip():
                     self._set_mascot("idle")
 
             if self.modo == "pill":
                 self.aplicar_preferencias_pill(animar=True)
             elif self.modo == "expanded":
-                extra_h = min(92, len(self.ultimos_enlaces) * 32) + (38 if cancion else 0)
-                self._animar_a(EXPANDED_W, EXPANDED_H + extra_h, duracion=180)
+                extra_h = min(92, len(self.ultimos_enlaces) * 32) + (54 if cancion else 0)
+                self._animar_a(EXPANDED_W, EXPANDED_H + extra_h, duracion=240)

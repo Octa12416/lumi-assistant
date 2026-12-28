@@ -42,6 +42,7 @@ from lumi.settings import (
     VOCES_DISPONIBLES,
     VOCES_ELEVENLABS_DEFAULT,
     LumiSettings,
+    aplicar_inicio_windows,
 )
 from lumi.voice import hablar, obtener_voces_elevenlabs
 from lumi.widgets import ConexionesWidget, PortapapelesWidget, SistemaWidget
@@ -784,6 +785,11 @@ class LumiHubWindow(QMainWindow):
         self.chk_hover.toggled.connect(self._auto_guardar)
         f.addRow("", self.chk_hover)
 
+        self.chk_autostart = QCheckBox("Iniciar Lumi automáticamente al prender Windows")
+        self.chk_autostart.setChecked(self.settings.iniciar_con_windows)
+        self.chk_autostart.toggled.connect(self._auto_guardar)
+        f.addRow("", self.chk_autostart)
+
         lay.addWidget(grp)
         lay.addStretch()
         self.pages.addWidget(page)
@@ -915,6 +921,7 @@ class LumiHubWindow(QMainWindow):
             hover_para_abrir=self.chk_hover.isChecked(),
             hover_abrir_ms=self.settings.hover_abrir_ms,
             hover_cerrar_ms=self.settings.hover_cerrar_ms,
+            iniciar_con_windows=self.chk_autostart.isChecked(),
             agy_path=self.settings.agy_path,
             usar_servidor_compartido=self.chk_shared.isChecked(),
         )
@@ -961,6 +968,7 @@ class LumiHubWindow(QMainWindow):
             return
         nuevo = self._construir_settings()
         nuevo.guardar()
+        aplicar_inicio_windows(nuevo.iniciar_con_windows)
         self.settings = nuevo
         self.on_save_settings(nuevo)
         self.lbl_saved.setText("✓ Guardado")

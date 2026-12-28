@@ -3,8 +3,38 @@
 from __future__ import annotations
 
 import ctypes
+import json
+import urllib.parse
+import urllib.request
 from ctypes import wintypes
 from dataclasses import dataclass
+
+_cover_cache: dict[tuple[str, str], bytes] = {}
+
+
+def obtener_portada_cancion(artista: str, titulo: str) -> bytes | None:
+    """Busca la portada del álbum en iTunes Search API (gratis, sin API key) con caché en memoria."""
+    clave = (artista.lower().strip(), titulo.lower().strip())
+    if clave in _cover_cache:
+        return _cover_cache[clave] or None
+
+    query = urllib.parse.quote(f"{artista} {titulo}")
+    url = f"https://itunes.apple.com/search?term={query}&media=music&entity=song&limit=1"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "LumiAssistant/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        results = data.get("results") or []
+        if results and results[0].get("artworkUrl100"):
+            img_url = results[0]["artworkUrl100"].replace("100x100", "200x200")
+            with urllib.request.urlopen(img_url, timeout=6) as img_resp:
+                raw = img_resp.read()
+            _cover_cache[clave] = raw
+            return raw
+    except Exception:
+        pass
+    _cover_cache[clave] = b""
+    return None
 
 _user32 = ctypes.windll.user32
 _kernel32 = ctypes.windll.kernel32

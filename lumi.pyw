@@ -18,7 +18,7 @@ from lumi.agy_client import ejecutar_agy
 from lumi.hub_window import LumiHubWindow
 from lumi.island_ui import LumiIsland, crear_icono_lumi
 from lumi.local_commands import procesar_comando_local
-from lumi.settings import LumiSettings
+from lumi.settings import LumiSettings, aplicar_inicio_windows
 from lumi.voice import (
     WakeWordListener,
     detener_voz,
@@ -203,6 +203,7 @@ class LumiController:
             pass
 
     def iniciar(self) -> None:
+        aplicar_inicio_windows(self.settings.iniciar_con_windows)
         self.island.show()
         # La ventana de configuración aparece en la barra de tareas (minimizada) lista para abrir
         self.hub.showMinimized()

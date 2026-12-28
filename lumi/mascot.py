@@ -172,8 +172,8 @@ class LumiMascotWidget(QWidget):
 
         cx_draw = cx + shift_x
         cy = s * 0.58 + bob + click_jump
-        rx = s * 0.295 * squash_x
-        ry = s * 0.255 * squash_y
+        rx = s * 0.305 * squash_x
+        ry = s * 0.275 * squash_y
 
         # Aura cálida
         aura_r = rx * (1.46 + (self._smooth_level * 0.35 if self._estado == "listening" else 0.08 * math.sin(self._t)))
@@ -184,7 +184,11 @@ class LumiMascotWidget(QWidget):
         aura.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(aura))
-        painter.drawEllipse(QPointF(cx_draw, cy), aura_r, aura_r)
+        painter.drawRoundedRect(
+            QRectF(cx_draw - aura_r, cy - aura_r * 0.92, aura_r * 2, aura_r * 1.84),
+            aura_r * 0.65,
+            aura_r * 0.65,
+        )
 
         # --- EFECTOS FLOTANTES SEGÚN ESTADO ---
         if self._click_timer > 0.0:
@@ -267,7 +271,20 @@ class LumiMascotWidget(QWidget):
                 ear.closeSubpath()
                 painter.drawPath(ear)
 
-        painter.drawEllipse(QPointF(cx_draw, cy), rx, ry)
+        # Cuerpo en forma de malvavisco mullido (squircle suave, ni bolita ni cuadrado rígido)
+        body_rect = QRectF(cx_draw - rx, cy - ry, rx * 2.0, ry * 2.0)
+        painter.drawRoundedRect(body_rect, rx * 0.64, ry * 0.64)
+
+        # Brillo superior suave de malvavisco
+        hi_col = QColor(brillo)
+        hi_col.setAlpha(95)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(hi_col)
+        painter.drawRoundedRect(
+            QRectF(cx_draw - rx * 0.62, cy - ry * 0.78, rx * 0.82, ry * 0.24),
+            ry * 0.12,
+            ry * 0.12,
+        )
 
         # Mejillitas suaves
         cheek = QColor("#FDE68A")

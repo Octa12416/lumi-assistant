@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from dataclasses import asdict, dataclass, field
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -107,6 +108,7 @@ class LumiSettings:
     hover_para_abrir: bool = True
     hover_abrir_ms: int = 130
     hover_cerrar_ms: int = 440
+    iniciar_con_windows: bool = True
 
     # Conexión Antigravity CLI
     agy_path: str = field(default_factory=_detectar_agy_path)
@@ -136,3 +138,29 @@ class LumiSettings:
         except Exception as e:
             print(f"[Settings] Error leyendo settings.json, usando valores por defecto: {e}")
             return cls()
+
+
+def aplicar_inicio_windows(activar: bool) -> bool:
+    """Registra o quita a Lumi del inicio automático de Windows (HKCU\\...\\Run)."""
+    try:
+        import winreg
+
+        clave_ruta = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        nombre_val = "LumiAssistant"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, clave_ruta, 0, winreg.KEY_SET_VALUE) as key:
+            if activar:
+                py_dir = os.path.dirname(sys.executable)
+                pythonw = os.path.join(py_dir, "pythonw.exe")
+                exe = pythonw if os.path.exists(pythonw) else sys.executable
+                script = os.path.join(BASE_DIR, "lumi.pyw")
+                winreg.SetValueEx(key, nombre_val, 0, winreg.REG_SZ, f'"{exe}" "{script}"')
+            else:
+                try:
+                    winreg.DeleteValue(key, nombre_val)
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception as e:
+        print(f"[Autostart Windows]: {e}")
+        return False
+
