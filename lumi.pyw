@@ -14,11 +14,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from lumi.agy_client import ejecutar_agy
+from lumi.actions import ejecutar_acciones_ia
+from lumi.agy_client import ejecutar_agy, refrescar_contexto_calendarios, registrar_turno_memoria
+from lumi.app_launcher import refrescar_indice_apps
 from lumi.hub_window import LumiHubWindow
 from lumi.island_ui import LumiIsland, crear_icono_lumi
-from lumi.local_commands import procesar_comando_local
 from lumi.settings import LumiSettings, aplicar_inicio_windows
+from lumi.whatsapp_bridge import WhatsAppBridge
 from lumi.voice import (
     WakeWordListener,
     detener_voz,
@@ -45,12 +47,15 @@ class LumiController:
             on_open_hub=self.abrir_hub,
         )
 
+        self.whatsapp = WhatsAppBridge(on_remote_command=self._resolver_desde_whatsapp)
+
         self.hub = LumiHubWindow(
             settings=self.settings,
             on_save_settings=self._aplicar_configuracion,
             on_run_prompt=self.procesar_texto_manual,
             on_open_island=lambda: self.island.expandir(por_clic=True),
             on_quit_app=self.detener,
+            whatsapp_bridge=self.whatsapp,
         )
 
         # Conectar respuestas y estado vivo de Lumi a la ventana principal (pastilla grande)
@@ -87,17 +92,30 @@ class LumiController:
     def procesar_texto_manual(self, texto: str) -> None:
         threading.Thread(target=self._ejecutar_consulta, args=(texto,), daemon=True).start()
 
+    def _resolver_desde_whatsapp(self, prompt: str) -> str:
+        """Ejecuta un comando enviado desde tu teléfono por WhatsApp y actualiza la isla."""
+        respuesta = self._resolver_prompt(prompt)
+        self.island.sig_mostrar_respuesta.emit(f"📱 {prompt}", respuesta)
+        return respuesta
+
     def _resolver_prompt(self, prompt: str) -> str:
-        """Primero intenta comandos locales (auto-configuración de Lumi y Calendar directo), luego agy.exe."""
-        local = procesar_comando_local(prompt, self.settings)
-        if local is not None:
-            if local.settings_modificadas:
-                self.hub.sig_sync_settings.emit(self.settings)
-                self.island.sig_estado_listo.emit()
-            if local.abrir_config:
-                self.hub.sig_open_front.emit()
-            return local.respuesta
-        return ejecutar_agy(prompt, self.settings)
+        """Envía todo al cerebro IA con contexto completo y ejecuta las acciones reales que decida."""
+        respuesta_cruda = ejecutar_agy(prompt, self.settings)
+        res = ejecutar_acciones_ia(respuesta_cruda, self.settings)
+
+        if res.settings_modificadas:
+            self.hub.sig_sync_settings.emit(self.settings)
+            self.island.sig_estado_listo.emit()
+        if res.abrir_config:
+            self.hub.sig_open_front.emit()
+        if res.mensajes_whatsapp:
+            for msg_wa in res.mensajes_whatsapp:
+                ok, err_msg = self.whatsapp.enviar_a_mi_telefono(msg_wa)
+                if not ok:
+                    res.texto_limpio += f"\n({err_msg})"
+
+        registrar_turno_memoria(prompt, res.texto_limpio)
+        return res.texto_limpio
 
     def _ejecutar_consulta(self, prompt: str) -> None:
         if not self._ocupado.acquire(blocking=False):
@@ -196,6 +214,7 @@ class LumiController:
     def detener(self) -> None:
         self._activo = False
         self.wake_listener.detener()
+        self.whatsapp.detener()
         detener_voz()
         try:
             self.island.close()
@@ -204,6 +223,10 @@ class LumiController:
 
     def iniciar(self) -> None:
         aplicar_inicio_windows(self.settings.iniciar_con_windows)
+        self.whatsapp.iniciar()
+        # Pre-cargar calendarios e índice de programas/juegos en segundo plano
+        threading.Thread(target=refrescar_contexto_calendarios, kwargs={"forzar": True}, daemon=True).start()
+        threading.Thread(target=refrescar_indice_apps, kwargs={"forzar": True}, daemon=True).start()
         self.island.show()
         # La ventana de configuración queda cerrada hasta abrirla desde la bandeja del sistema o ⚙️ Config
         threading.Thread(target=self._loop_tecla_voz, daemon=True).start()

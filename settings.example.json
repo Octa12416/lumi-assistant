@@ -1,4 +1,8 @@
 {
+  "ai_provider": "gemini",
+  "ai_api_key": "",
+  "ai_model": "gemini-2.5-flash",
+  "ollama_url": "http://127.0.0.1:11434",
   "proveedor_voz": "edge",
   "voz_neural": "es-AR-ElenaNeural",
   "velocidad_voz": 8,
@@ -17,5 +21,6 @@
   "hover_para_abrir": true,
   "hover_abrir_ms": 130,
   "hover_cerrar_ms": 440,
+  "iniciar_con_windows": true,
   "usar_servidor_compartido": true
 }

@@ -8,11 +8,15 @@ import re
 import shutil
 import subprocess
 import unicodedata
+import urllib.parse
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Callable
 
 from lumi.settings import COLORES_LUMI, TRAJES_LUMI, VOCES_DISPONIBLES, LumiSettings
+from lumi.spotify_tracker import spotify_anterior, spotify_play_pause, spotify_siguiente
 
 
 @dataclass
@@ -20,6 +24,7 @@ class ResultadoComandoLocal:
     respuesta: str
     settings_modificadas: bool = False
     abrir_config: bool = False
+    enviar_whatsapp: str | None = None
 
 
 def _norm(texto: str) -> str:
@@ -247,11 +252,221 @@ def _consultar_calendar_directo(
     return f"{prefijo}\n" + "\n".join(lineas) + f"\n{primer_link}"
 
 
-def procesar_comando_local(prompt: str, settings: LumiSettings) -> ResultadoComandoLocal | None:
-    """Intercepta comandos de auto-configuración, personalización de Lumi y Google Calendar."""
+_SITIOS_WEB: dict[str, tuple[str, str]] = {
+    "youtube": ("YouTube", "https://www.youtube.com"),
+    "gmail": ("Gmail", "https://mail.google.com"),
+    "google calendar": ("Google Calendar", "https://calendar.google.com"),
+    "google drive": ("Google Drive", "https://drive.google.com"),
+    "drive": ("Google Drive", "https://drive.google.com"),
+    "notion": ("Notion", "https://www.notion.so"),
+    "github": ("GitHub", "https://github.com"),
+    "vercel": ("Vercel", "https://vercel.com/dashboard"),
+    "supabase": ("Supabase", "https://supabase.com/dashboard"),
+    "chatgpt": ("ChatGPT", "https://chatgpt.com"),
+    "gemini": ("Gemini", "https://gemini.google.com"),
+    "whatsapp": ("WhatsApp Web", "https://web.whatsapp.com"),
+    "instagram": ("Instagram", "https://www.instagram.com"),
+    "twitter": ("X", "https://x.com"),
+    "netflix": ("Netflix", "https://www.netflix.com"),
+    "twitch": ("Twitch", "https://www.twitch.tv"),
+    "mercadolibre": ("Mercado Libre", "https://www.mercadolibre.com.ar"),
+    "mercado libre": ("Mercado Libre", "https://www.mercadolibre.com.ar"),
+    "google": ("Google", "https://www.google.com"),
+}
+
+
+def _encontrar_chrome() -> str | None:
+    candidatos = [
+        shutil.which("chrome"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.join(os.path.expanduser("~"), r"AppData\Local\Google\Chrome\Application\chrome.exe"),
+    ]
+    for c in candidatos:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def _abrir_en_chrome(url: str | None = None) -> bool:
+    """Abre Google Chrome directamente (con o sin URL)."""
+    chrome = _encontrar_chrome()
+    try:
+        if chrome:
+            args = [chrome, url] if url else [chrome]
+            subprocess.Popen(args)
+            return True
+        if url:
+            webbrowser.open(url)
+            return True
+        os.startfile("chrome")
+        return True
+    except Exception as e:
+        print(f"[Abrir Chrome]: {e}")
+        if url:
+            webbrowser.open(url)
+            return True
+        return False
+
+
+def _intentar_abrir_app_o_web(prompt: str, n: str) -> ResultadoComandoLocal | None:
+    """Ejecuta localmente pedidos de abrir Google Chrome, buscar en web o abrir apps de Windows."""
+    # 1. Buscar en YouTube: "buscá/buscame/poné/poneme/abrime X en youtube"
+    m_yt = re.search(
+        r"\b(?:busc\w*|pon\w*|reproduc\w*|abr\w*)\s+(.+?)\s+en\s+youtube\b",
+        n,
+    )
+    if m_yt:
+        q = m_yt.group(1).strip()
+        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(q)}"
+        _abrir_en_chrome(url)
+        return ResultadoComandoLocal(f"Listo, ahí te busqué '{q}' en YouTube.\n{url}")
+
+    # 2. Buscar en Spotify: "buscá/buscame/poné/poneme X en spotify"
+    m_sp = re.search(r"\b(?:busc\w*|pon\w*|reproduc\w*)\s+(.+?)\s+en\s+spotify\b", n)
+    if m_sp:
+        q = m_sp.group(1).strip()
+        uri = f"spotify:search:{urllib.parse.quote(q)}"
+        try:
+            os.startfile(uri)
+        except Exception:
+            _abrir_en_chrome(f"https://open.spotify.com/search/{urllib.parse.quote(q)}")
+        return ResultadoComandoLocal(f"Listo, ahí te abrí '{q}' en Spotify.")
+
+    # 3. Buscar o abrir algo en Google Chrome / Google
+    m_ch = re.search(
+        r"\b(?:busc\w*|abr\w*|investig\w*|entr\w*\s+a|ir\s+a)\s+(.+?)\s+en\s+(?:google\s+chrome|chrome|google)\b",
+        n,
+    )
+    if m_ch:
+        q = m_ch.group(1).strip()
+        for clave, (nom, url_sitio) in _SITIOS_WEB.items():
+            if q == clave or clave in q:
+                _abrir_en_chrome(url_sitio)
+                return ResultadoComandoLocal(f"Listo, ya te abrí {nom} en Google Chrome.\n{url_sitio}")
+        url = f"https://www.google.com/search?q={urllib.parse.quote_plus(q)}"
+        _abrir_en_chrome(url)
+        return ResultadoComandoLocal(f"Ahí te busqué '{q}' en Google Chrome.\n{url}")
+
+    # 4. Pedidos con cualquier conjugación de abrir / entrar / iniciar / ejecutar / poner
+    quiere_abrir = bool(
+        re.search(r"\b(?:abr\w*|entr\w*|inici\w*|ejecut\w*|lanz\w*|pon(?:e|er|eme))\b", n)
+    )
+    if not quiere_abrir:
+        return None
+
+    # 4a. Abrir Google Chrome solo
+    if any(k in n for k in ("google chrome", "chrome", "navegador")):
+        if _abrir_en_chrome():
+            return ResultadoComandoLocal("Listo, ya te abrí Google Chrome.")
+        return ResultadoComandoLocal("No encontré Google Chrome instalado en tu computadora.")
+
+    # 4b. URL o dominio explícito (ej. "abrí reddit.com" o "abrí https://...")
+    m_dom = re.search(r"(https?://\S+|(?:www\.)?[a-z0-9-]+\.(?:com|org|net|io|dev|app|ar|es|ai|tv|gg)(?:/\S*)?)", prompt, re.IGNORECASE)
+    if m_dom:
+        raw_u = m_dom.group(1).rstrip(".,;:!?")
+        url = raw_u if raw_u.lower().startswith("http") else f"https://{raw_u}"
+        _abrir_en_chrome(url)
+        return ResultadoComandoLocal(f"Listo, te abrí {raw_u} en Chrome.\n{url}")
+
+    # 4c. Apps de escritorio de Windows
+    apps_win: list[tuple[tuple[str, ...], str, Callable[[], None]]] = [
+        (("spotify",), "Spotify", lambda: os.startfile("spotify:")),
+        (("calculadora",), "la Calculadora", lambda: subprocess.Popen(["calc.exe"])),
+        (("bloc de notas", "notepad"), "el Bloc de notas", lambda: subprocess.Popen(["notepad.exe"])),
+        (("explorador", "archivos", "mis documentos"), "el Explorador de archivos", lambda: subprocess.Popen(["explorer.exe"])),
+        (("terminal", "powershell", "consola", "cmd"), "la Terminal", lambda: subprocess.Popen(["wt.exe"]) if shutil.which("wt") else subprocess.Popen(["powershell.exe"])),
+        (("paint",), "Paint", lambda: subprocess.Popen(["mspaint.exe"])),
+        (("vs code", "vscode", "visual studio code"), "VS Code", lambda: subprocess.Popen(["code"], shell=True)),
+        (("word",), "Microsoft Word", lambda: os.startfile("winword")),
+        (("excel",), "Microsoft Excel", lambda: os.startfile("excel")),
+        (("powerpoint",), "PowerPoint", lambda: os.startfile("powerpnt")),
+        (("discord",), "Discord", lambda: os.startfile("discord:")),
+    ]
+    for triggers, nombre_app, launcher in apps_win:
+        if any(t in n for t in triggers):
+            try:
+                launcher()
+                return ResultadoComandoLocal(f"Listo, ya te abrí {nombre_app}.")
+            except Exception as e:
+                print(f"[Abrir app {nombre_app}]: {e}")
+
+    # 4d. Sitios web populares directos (ej. "abrí youtube", "abrí notion", "abrí github")
+    for clave, (nom, url_sitio) in _SITIOS_WEB.items():
+        if re.search(rf"\b{re.escape(clave)}\b", n):
+            _abrir_en_chrome(url_sitio)
+            return ResultadoComandoLocal(f"Listo, ya te abrí {nom} en Google Chrome.\n{url_sitio}")
+
+    return None
+
+
+def procesar_comando_local(
+    prompt: str,
+    settings: LumiSettings,
+    ultima_respuesta: str = "",
+) -> ResultadoComandoLocal | None:
+    """Intercepta comandos de auto-configuración, personalización, Spotify, WhatsApp y Google Calendar."""
     n = _norm(prompt)
     if not n:
         return None
+
+    # 0. CONTROLES RÁPIDOS DE SPOTIFY (útil desde PC y desde el teléfono por WhatsApp!)
+    if any(k in n for k in ("pausa spotify", "pausa la musica", "pausar musica", "pone pausa", "reanuda la musica", "play spotify")):
+        spotify_play_pause()
+        return ResultadoComandoLocal("Listo, toqué play/pausa en Spotify.")
+    if any(k in n for k in ("siguiente cancion", "pasa de tema", "cambia de cancion", "proximo tema")):
+        spotify_siguiente()
+        return ResultadoComandoLocal("¡Listo! Pasé a la siguiente canción.")
+    if any(k in n for k in ("cancion anterior", "tema anterior", "volvi al tema anterior")):
+        spotify_anterior()
+        return ResultadoComandoLocal("Listo, volví al tema anterior.")
+
+    # 0.5 ENVIAR AL TELÉFONO / WHATSAPP
+    pide_enviar_celu = any(
+        k in n
+        for k in (
+            "al telefono",
+            "al celu",
+            "al celular",
+            "al whatsapp",
+            "por whatsapp",
+            "a mi whatsapp",
+            "a mi telefono",
+            "a mi celu",
+        )
+    ) and any(v in n for v in ("manda", "envia", "pasa"))
+
+    if pide_enviar_celu:
+        # Si pide mandar algo del calendario al celu (ej. "mandame qué toca almorzar hoy al celu")
+        limpio_sin_celu = re.sub(
+            r"\b(mandame|mandamelo|enviame|pasame|al telefono|al celu|al celular|al whatsapp|por whatsapp|a mi whatsapp|a mi telefono|a mi celu)\b",
+            "",
+            n,
+        ).strip()
+        if any(k in limpio_sin_celu for k in ("calendario", "agenda", "almorzar", "almuerzo", "cena", "ceno", "desayuno", "trabajo", "eventos")):
+            solo_hoy = "hoy" in limpio_sin_celu and "semana" not in limpio_sin_celu
+            solo_manana = "manana" in limpio_sin_celu and "hoy" not in limpio_sin_celu
+            cal_txt = _consultar_calendar_directo(limpio_sin_celu, solo_hoy=solo_hoy, solo_manana=solo_manana)
+            if cal_txt:
+                return ResultadoComandoLocal(
+                    "Listo, te mandé eso a tu WhatsApp.",
+                    enviar_whatsapp=cal_txt,
+                )
+
+        # Si dice "mandame esto / el link / lo último al celu"
+        if any(k in n for k in ("esto", "eso", "ultimo", "ultima", "link", "enlace", "respuesta")) or len(limpio_sin_celu) < 4:
+            if ultima_respuesta:
+                return ResultadoComandoLocal(
+                    "Ahí te lo mandé a tu WhatsApp.",
+                    enviar_whatsapp=ultima_respuesta,
+                )
+            return ResultadoComandoLocal("Todavía no tengo ninguna respuesta reciente para mandarte al teléfono.")
+
+        # Si dictó un texto puntual para mandarse al celu
+        return ResultadoComandoLocal(
+            "Listo, te lo envié a tu WhatsApp.",
+            enviar_whatsapp=prompt,
+        )
 
     quiere_desactivar = any(
         p in n for p in ("desactiva", "desactivar", "apaga", "apagar", "saca", "sacar", "quita", "quitar", "deja de", "no uses", "no escuches")
@@ -398,9 +613,14 @@ def procesar_comando_local(prompt: str, settings: LumiSettings) -> ResultadoComa
                     settings_modificadas=True,
                 )
 
-    # 8. ABRIR CONFIGURACIÓN
+    # 8. ABRIR CONFIGURACIÓN DE LUMI
     if any(k in n for k in ("abri la configuracion", "abrir configuracion", "abri configuracion", "abri los ajustes", "abrir ajustes")):
         return ResultadoComandoLocal("Abriendo la ventana de configuración de Lumi.", abrir_config=True)
+
+    # 8.5 ABRIR GOOGLE CHROME, SITIOS WEB, BÚSQUEDAS Y APPS DE WINDOWS DIRECTAMENTE
+    res_abrir = _intentar_abrir_app_o_web(prompt, n)
+    if res_abrir is not None:
+        return res_abrir
 
     # 9. CONSULTA DIRECTA DE TODOS LOS CALENDARIOS DE GOOGLE (puntual o agenda completa)
     es_lectura_calendar = any(

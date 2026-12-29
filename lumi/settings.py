@@ -42,6 +42,14 @@ MODOS_PILL: list[tuple[str, str]] = [
     ("solo_hora", "Solo la hora (Lumi aparece al hablar/trabajar)"),
 ]
 
+PROVEEDORES_IA: list[tuple[str, str, str, str]] = [
+    ("gemini", "Google Gemini (Gratis · 1-2s · Independiente)", "gemini-2.5-flash", "https://aistudio.google.com/apikey"),
+    ("groq", "Groq · Llama 3.3 (Gratis · <1s · Independiente)", "llama-3.3-70b-versatile", "https://console.groq.com/keys"),
+    ("openai", "OpenAI · GPT-4o mini (Independiente)", "gpt-4o-mini", "https://platform.openai.com/api-keys"),
+    ("ollama", "Ollama Local (100% Offline en tu PC · Gratis)", "llama3.2", "https://ollama.com"),
+    ("antigravity", "Antigravity CLI (usa tu sesión de Antigravity)", "default", "https://antigravity.google"),
+]
+
 # Paletas de color para personalizar a Lumi: (clave, nombre, cuerpo, borde, brillo)
 COLORES_LUMI: list[tuple[str, str, str, str, str]] = [
     ("naranja", "🍊 Naranja Solar", "#FB923C", "#EA580C", "#FFEDD5"),
@@ -110,7 +118,13 @@ class LumiSettings:
     hover_cerrar_ms: int = 440
     iniciar_con_windows: bool = True
 
-    # Conexión Antigravity CLI
+    # Cerebro IA independiente (gemini | groq | openai | ollama | antigravity)
+    ai_provider: str = "gemini"
+    ai_api_key: str = ""
+    ai_model: str = "gemini-2.5-flash"
+    ollama_url: str = "http://127.0.0.1:11434"
+
+    # Conexión Antigravity CLI (opcional)
     agy_path: str = field(default_factory=_detectar_agy_path)
     usar_servidor_compartido: bool = True
 

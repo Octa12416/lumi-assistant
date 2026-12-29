@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 settings.json
+whatsapp_data/
 *.log
 .DS_Store
 Thumbs.db

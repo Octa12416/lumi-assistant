@@ -9,11 +9,12 @@ from datetime import datetime
 from typing import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFormLayout,
     QGridLayout,
     QGroupBox,
@@ -38,6 +39,7 @@ from lumi.settings import (
     COLORES_LUMI,
     MODELOS_ELEVENLABS,
     MODOS_PILL,
+    PROVEEDORES_IA,
     TRAJES_LUMI,
     VOCES_DISPONIBLES,
     VOCES_ELEVENLABS_DEFAULT,
@@ -216,6 +218,111 @@ QTextBrowser#HistoryBox {
 """
 
 
+class WhatsAppQRDialog(QDialog):
+    """Ventana liviana para vincular WhatsApp con Lumi escaneando el QR."""
+
+    sig_qr_cargado = Signal(object, str)
+    sig_conectado = Signal()
+
+    def __init__(self, wa_bridge, parent=None) -> None:
+        super().__init__(parent)
+        self.wa = wa_bridge
+        self.setWindowTitle("Vincular WhatsApp con Lumi")
+        self.setFixedSize(360, 440)
+        self.setStyleSheet(
+            "QDialog { background-color: #0D0C0E; color: #FFF7ED; font-family: 'Segoe UI'; }"
+            "QPushButton { background-color: #EA580C; color: #FFF7ED; border: 1px solid #FB923C; "
+            "border-radius: 9px; padding: 7px 12px; font-weight: 600; font-size: 11px; }"
+            "QPushButton:hover { background-color: #F97316; }"
+            "QPushButton#Subtle { background-color: #1E1714; color: #FED7AA; border: 1px solid #3D2416; }"
+            "QPushButton#Subtle:hover { background-color: #331D11; }"
+        )
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(10)
+        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        title = QLabel("💬 Vincular WhatsApp")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 16px; font-weight: 700; color: #FFF7ED;")
+        lay.addWidget(title)
+
+        self.lbl_info = QLabel("Generando código QR...")
+        self.lbl_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_info.setWordWrap(True)
+        self.lbl_info.setStyleSheet("font-size: 11px; color: #FDBA74;")
+        lay.addWidget(self.lbl_info)
+
+        self.lbl_qr = QLabel("⏳")
+        self.lbl_qr.setFixedSize(240, 240)
+        self.lbl_qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_qr.setStyleSheet("background-color: #FFFFFF; border-radius: 14px; color: #180C05; font-size: 28px;")
+        lay.addWidget(self.lbl_qr, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        hint = QLabel("En tu celu: WhatsApp → ⋮ → Dispositivos vinculados → Vincular dispositivo.\nDespués mandá 'Lumi ...' en tu propio chat.")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.setWordWrap(True)
+        hint.setStyleSheet("font-size: 10px; color: #C4A48D;")
+        lay.addWidget(hint)
+
+        row = QHBoxLayout()
+        btn_ref = QPushButton("🔄 Nuevo QR")
+        btn_ref.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_ref.clicked.connect(self._pedir_qr)
+        row.addWidget(btn_ref)
+
+        btn_web = QPushButton("🌐 Abrir web")
+        btn_web.setObjectName("Subtle")
+        btn_web.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_web.clicked.connect(lambda: webbrowser.open("http://127.0.0.1:3741"))
+        row.addWidget(btn_web)
+        lay.addLayout(row)
+
+        self.sig_qr_cargado.connect(self._mostrar_qr)
+        self.sig_conectado.connect(self._on_conectado)
+
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(2500)
+        self._poll_timer.timeout.connect(self._chequear_conexion)
+        self._poll_timer.start()
+
+        self._pedir_qr()
+
+    def _pedir_qr(self) -> None:
+        self.lbl_info.setText("Generando código QR...")
+
+        def _w():
+            png, msg = self.wa.obtener_qr_png()
+            self.sig_qr_cargado.emit(png, msg)
+
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _mostrar_qr(self, png_bytes, msg: str) -> None:
+        self.lbl_info.setText(msg)
+        if png_bytes:
+            pix = QPixmap()
+            if pix.loadFromData(png_bytes):
+                self.lbl_qr.setPixmap(
+                    pix.scaled(224, 224, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                )
+                return
+        if "vinculado" in msg.lower():
+            self.lbl_qr.setText("✓")
+
+    def _chequear_conexion(self) -> None:
+        def _w():
+            if self.wa.esta_conectado():
+                self.sig_conectado.emit()
+
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _on_conectado(self) -> None:
+        self._poll_timer.stop()
+        self.lbl_info.setText("✓ ¡WhatsApp vinculado con Lumi!")
+        self.lbl_qr.setText("✓")
+
+
 class TrajeCardWidget(QWidget):
     """Tarjeta clickeable que muestra la carita real de Lumi usando ese traje/accesorio."""
 
@@ -342,6 +449,7 @@ class LumiHubWindow(QMainWindow):
         on_run_prompt: Callable[[str], None],
         on_open_island: Callable[[], None],
         on_quit_app: Callable[[], None],
+        whatsapp_bridge=None,
     ) -> None:
         super().__init__()
         self.settings = settings
@@ -349,6 +457,7 @@ class LumiHubWindow(QMainWindow):
         self.on_run_prompt = on_run_prompt
         self.on_open_island = on_open_island
         self.on_quit_app = on_quit_app
+        self.whatsapp_bridge = whatsapp_bridge
         self._cerrando_app = False
         self._cargando_ui = True
         self._ultimo_clip = ""
@@ -576,15 +685,113 @@ class LumiHubWindow(QMainWindow):
         self.conexiones_widget = ConexionesWidget(on_run_prompt=self.on_run_prompt)
         lay.addWidget(self.conexiones_widget, 1)
 
-        grp_agy = QGroupBox("Integración con Antigravity")
-        form = QFormLayout(grp_agy)
-        self.chk_shared = QCheckBox("Usar servidor compartido de Antigravity (recomendado)")
+        # Tarjeta local de WhatsApp (PC ↔ Teléfono por QR)
+        if self.whatsapp_bridge is not None and self.whatsapp_bridge.disponible():
+            wa_card = QWidget()
+            wa_card.setObjectName("Card")
+            wa_row = QHBoxLayout(wa_card)
+            wa_row.setContentsMargins(10, 8, 10, 8)
+            wa_row.setSpacing(8)
+
+            lbl_wa = QLabel("💬  WhatsApp (Teléfono)")
+            lbl_wa.setObjectName("CardTitle")
+            wa_row.addWidget(lbl_wa)
+
+            self.lbl_wa_status = QLabel("● Listo para vincular")
+            self.lbl_wa_status.setObjectName("StatusOk")
+            wa_row.addWidget(self.lbl_wa_status)
+            wa_row.addStretch()
+
+            btn_qr = QPushButton("📱 Vincular QR")
+            btn_qr.setObjectName("AccentChip")
+            btn_qr.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_qr.clicked.connect(self._abrir_qr_whatsapp)
+            wa_row.addWidget(btn_qr)
+
+            btn_test_wa = QPushButton("Enviar prueba")
+            btn_test_wa.setObjectName("SubtleBtn")
+            btn_test_wa.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_test_wa.clicked.connect(self._probar_whatsapp)
+            wa_row.addWidget(btn_test_wa)
+
+            lay.addWidget(wa_card)
+
+        grp_ai = QGroupBox("🧠 Cerebro IA independiente (no requiere Antigravity abierto)")
+        ai_form = QFormLayout(grp_ai)
+        ai_form.setSpacing(7)
+
+        self.cmb_ai_prov = QComboBox()
+        for clave, desc, _def_mod, _url in PROVEEDORES_IA:
+            self.cmb_ai_prov.addItem(desc, clave)
+        idx_ai = self.cmb_ai_prov.findData(self.settings.ai_provider)
+        self.cmb_ai_prov.setCurrentIndex(idx_ai if idx_ai >= 0 else 0)
+        self.cmb_ai_prov.currentIndexChanged.connect(self._on_ai_prov_cambiado)
+        ai_form.addRow("Proveedor:", self.cmb_ai_prov)
+
+        ai_key_row = QHBoxLayout()
+        self.txt_ai_key = QLineEdit(self.settings.ai_api_key)
+        self.txt_ai_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_ai_key.setPlaceholderText("Pegá tu API Key (se guarda solo en tu PC)")
+        self.txt_ai_key.textChanged.connect(self._auto_guardar)
+        ai_key_row.addWidget(self.txt_ai_key, 1)
+
+        self.btn_ai_key_link = QPushButton("Obtener Key ↗")
+        self.btn_ai_key_link.setObjectName("SubtleBtn")
+        self.btn_ai_key_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ai_key_link.clicked.connect(self._abrir_link_ai_key)
+        ai_key_row.addWidget(self.btn_ai_key_link)
+        ai_form.addRow("API Key:", ai_key_row)
+
+        self.txt_ai_model = QLineEdit(self.settings.ai_model)
+        self.txt_ai_model.setPlaceholderText("gemini-2.5-flash / llama-3.3-70b-versatile / gpt-4o-mini")
+        self.txt_ai_model.editingFinished.connect(self._auto_guardar)
+        ai_form.addRow("Modelo:", self.txt_ai_model)
+
+        self.chk_shared = QCheckBox("Usar servidor compartido si elegís Antigravity CLI")
         self.chk_shared.setChecked(self.settings.usar_servidor_compartido)
         self.chk_shared.toggled.connect(self._auto_guardar)
-        form.addRow("", self.chk_shared)
-        lay.addWidget(grp_agy)
+        ai_form.addRow("", self.chk_shared)
+
+        lay.addWidget(grp_ai)
 
         self.pages.addWidget(page)
+
+    def _on_ai_prov_cambiado(self) -> None:
+        prov = self.cmb_ai_prov.currentData()
+        for clave, _desc, def_mod, _url in PROVEEDORES_IA:
+            if clave == prov:
+                if not self._cargando_ui:
+                    self.txt_ai_model.setText(def_mod)
+                break
+        self._auto_guardar()
+
+    def _abrir_link_ai_key(self) -> None:
+        prov = self.cmb_ai_prov.currentData()
+        for clave, _desc, _def_mod, url in PROVEEDORES_IA:
+            if clave == prov:
+                webbrowser.open(url)
+                return
+
+    def _abrir_qr_whatsapp(self) -> None:
+        if not self.whatsapp_bridge:
+            return
+        dlg = WhatsAppQRDialog(self.whatsapp_bridge, self)
+        dlg.exec()
+        if self.whatsapp_bridge.esta_conectado():
+            self.lbl_wa_status.setText("● Conectado")
+
+    def _probar_whatsapp(self) -> None:
+        if not self.whatsapp_bridge:
+            return
+        self.lbl_wa_status.setText("Enviando...")
+
+        def _w():
+            ok, msg = self.whatsapp_bridge.enviar_a_mi_telefono(
+                "¡Hola! Soy Lumi desde tu PC. Podés mandarme mensajes empezando con 'Lumi' para controlar tu compu."
+            )
+            QTimer.singleShot(0, lambda: self.lbl_wa_status.setText("● Enviado ✓" if ok else "○ Falta vincular QR"))
+
+        threading.Thread(target=_w, daemon=True).start()
 
     def _construir_pagina_voz(self) -> None:
         page = QWidget()
@@ -922,6 +1129,10 @@ class LumiHubWindow(QMainWindow):
             hover_abrir_ms=self.settings.hover_abrir_ms,
             hover_cerrar_ms=self.settings.hover_cerrar_ms,
             iniciar_con_windows=self.chk_autostart.isChecked(),
+            ai_provider=self.cmb_ai_prov.currentData() or "gemini",
+            ai_api_key=self.txt_ai_key.text().strip(),
+            ai_model=self.txt_ai_model.text().strip() or "gemini-2.5-flash",
+            ollama_url=self.settings.ollama_url,
             agy_path=self.settings.agy_path,
             usar_servidor_compartido=self.chk_shared.isChecked(),
         )

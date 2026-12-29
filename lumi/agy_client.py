@@ -1,4 +1,4 @@
-"""Cliente para Antigravity CLI con soporte directo para Google Calendar (token local) y Spotify."""
+"""Cerebro IA independiente de Lumi (Gemini, Groq, OpenAI, Ollama local y Antigravity opcional)."""
 
 from __future__ import annotations
 
@@ -7,18 +7,26 @@ import os
 import re
 import shutil
 import subprocess
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
-from lumi.settings import LumiSettings
+from lumi.app_launcher import resumen_apps_instaladas
+from lumi.settings import COLORES_LUMI, TRAJES_LUMI, VOCES_DISPONIBLES, LumiSettings
+from lumi.spotify_tracker import obtener_cancion_spotify
 
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 _RAW_URL_RE = re.compile(r"(https?://[^\s<>()\"'\]]+|www\.[^\s<>()\"'\]]+)", re.IGNORECASE)
-_CALENDAR_WORDS_RE = re.compile(
-    r"\b(calendario|agenda|evento|eventos|reunion|reuniones|cita|citas|turno|turnos|gcalendar)\b",
-    re.IGNORECASE,
-)
+
+_cal_cache_texto: str = ""
+_cal_cache_ts: float = 0.0
+_CAL_TTL_S = 300.0
+
+_memoria_turnos: list[tuple[str, str]] = []
 
 
 @dataclass
@@ -28,7 +36,6 @@ class EnlaceDetectado:
 
 
 def extraer_enlaces(texto: str) -> list[EnlaceDetectado]:
-    """Extrae enlaces únicos (markdown y URLs sueltas) preservando el orden."""
     enlaces: list[EnlaceDetectado] = []
     vistos: set[str] = set()
 
@@ -52,105 +59,322 @@ def extraer_enlaces(texto: str) -> list[EnlaceDetectado]:
     return enlaces
 
 
-def _obtener_contexto_calendario_local() -> str:
-    """Lee los próximos eventos reales directamente desde gcalendar ya autenticado."""
+def _limpiar_nombre_cal(cal: dict) -> str:
+    nombre = (cal.get("summaryOverride") or cal.get("summary") or "").strip()
+    if nombre.startswith("http"):
+        return "Externo"
+    return nombre or "Calendario"
+
+
+def refrescar_contexto_calendarios(forzar: bool = False) -> str:
+    """Lee eventos de los próximos 7 días de todos los calendarios de Google si gcalendar está disponible."""
+    global _cal_cache_texto, _cal_cache_ts
+    ahora = time.time()
+    if not forzar and _cal_cache_texto and (ahora - _cal_cache_ts) < _CAL_TTL_S:
+        return _cal_cache_texto
+
     home = os.path.expanduser("~")
     gcal_cmd = shutil.which("gcalendar") or os.path.join(
         home, ".gemini", "config", "plugins", "gcalendar", "skills", "gcalendar", "scripts", "gcalendar.cmd"
     )
     if not gcal_cmd or not os.path.exists(gcal_cmd):
-        return ""
+        return _cal_cache_texto
 
     env = os.environ.copy()
     env["ANTIGRAVITY_APP_DATA_DIR"] = os.path.join(home, ".gemini", "antigravity")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
     try:
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        res = subprocess.run(
-            [gcal_cmd, "readonly", "events", "--max", "15", "--json"],
+        res_cals = subprocess.run(
+            [gcal_cmd, "readonly", "calendars", "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             env=env,
             creationflags=creationflags,
-            timeout=12,
+            timeout=10,
         )
-        if res.returncode == 0 and res.stdout.strip():
-            return res.stdout.strip()[:4500]
+        calendarios: list[tuple[str, str]] = []
+        if res_cals.returncode == 0 and res_cals.stdout.strip():
+            ya_feriados = False
+            for c in json.loads(res_cals.stdout):
+                cid = c.get("id")
+                if not cid or not c.get("selected", True):
+                    continue
+                if "#holiday@" in cid:
+                    if ya_feriados:
+                        continue
+                    ya_feriados = True
+                calendarios.append((cid, _limpiar_nombre_cal(c)))
+        if not calendarios:
+            calendarios = [("primary", "Principal")]
+
+        start_iso = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).astimezone().isoformat()
+        end_iso = (datetime.now() + timedelta(days=7)).replace(hour=23, minute=59, second=0, microsecond=0).astimezone().isoformat()
+
+        def _fetch(cal_pair: tuple[str, str]) -> list[tuple[str, str, str, str]]:
+            cid, cnom = cal_pair
+            try:
+                r = subprocess.run(
+                    [gcal_cmd, "readonly", "events", "--cal", cid, "--start", start_iso, "--end", end_iso, "--max", "12", "--json"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    creationflags=creationflags,
+                    timeout=10,
+                )
+                if r.returncode != 0 or not r.stdout.strip() or r.stdout.strip() == "null":
+                    return []
+                out = []
+                for ev in json.loads(r.stdout):
+                    st = ev.get("start") or {}
+                    cuando = st.get("dateTime") or st.get("date") or ""
+                    out.append((cuando, cnom, ev.get("summary") or "", ev.get("htmlLink") or ""))
+                return out
+            except Exception:
+                return []
+
+        eventos: list[tuple[str, str, str, str]] = []
+        with ThreadPoolExecutor(max_workers=min(8, len(calendarios))) as pool:
+            for batch in pool.map(_fetch, calendarios):
+                eventos.extend(batch)
+
+        eventos.sort(key=lambda x: x[0])
+        vistos: set[tuple[str, str]] = set()
+        lineas: list[str] = []
+        for cuando, cnom, titulo, link in eventos:
+            key = (titulo.lower(), cuando[:16])
+            if key in vistos:
+                continue
+            vistos.add(key)
+            lineas.append(f"- {cuando[:16]} | [{cnom}] {titulo} | {link}")
+
+        _cal_cache_texto = "\n".join(lineas[:40]) if lineas else "(Sin eventos en los próximos 7 días)"
+        _cal_cache_ts = time.time()
     except Exception as e:
-        print(f"[Calendar pre-fetch]: {e}")
-    return ""
+        print(f"[Calendar cache]: {e}")
+    return _cal_cache_texto
 
 
-def ejecutar_agy(prompt: str, settings: LumiSettings) -> str:
-    """Envía el prompt a Antigravity CLI con contexto real de Calendar y soporte para Spotify/apps."""
-    extra_ctx = ""
-    if _CALENDAR_WORDS_RE.search(prompt):
-        cal_json = _obtener_contexto_calendario_local()
-        if cal_json:
-            hoy_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-            extra_ctx = (
-                f"\n\n[DATOS EN VIVO DE GOOGLE CALENDAR del usuario (hoy es {hoy_str})]:\n"
-                f"{cal_json}\n"
-                "Usá directamente estos datos reales de su Google Calendar para responder. "
-                "NO le pidas iniciar sesión en gcalendar porque ya está autenticado. "
-                "Si mencionás un enlace al calendario, usá https://calendar.google.com."
-            )
+def registrar_turno_memoria(prompt: str, respuesta: str) -> None:
+    _memoria_turnos.append((prompt, respuesta))
+    if len(_memoria_turnos) > 6:
+        del _memoria_turnos[:-6]
 
-    prompt_enriquecido = (
-        f"{prompt}{extra_ctx}\n\n"
-        "Personalidad y estilo de Lumi:\n"
-        "- Sos Lumi, un compañero virtual cercano, despierto y natural que vive en el escritorio del usuario.\n"
-        "- Hablale con naturalidad en español rioplatense/argentino (voseo suave), adaptándote a su tono "
-        "(si te habla relajado o con humor, seguile la onda; si te pide algo puntual o serio, sé claro y directo).\n"
-        "- Evitá frases robóticas o de manual como 'Como asistente de IA', 'Tarea completada con éxito' o listas frías.\n"
-        "- Respondé conciso y conversacional (1 a 3 frases que suenen bien al hablarlas en voz alta).\n"
-        "- Si el pedido involucra Google Calendar, Notion, Vercel, GitHub (gh) o Supabase, "
-        "usá directamente las herramientas conectadas.\n"
-        "- Si el usuario pide reproducir música o una canción en Spotify, podés abrir Spotify "
-        "o buscarla con `start spotify:search:<consulta>` y reproducirla.\n"
-        "- Incluí la URL web pública completa (https://...) cuando menciones un evento, página, repo o deploy.\n"
-        "- Nunca devuelvas URLs temporales de 127.0.0.1 o localhost."
+
+def _construir_system_prompt(settings: LumiSettings) -> str:
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M (%A)")
+    cal_txt = refrescar_contexto_calendarios(forzar=False) or "(Sin calendario conectado)"
+    cancion = obtener_cancion_spotify()
+    spotify_str = cancion.texto_completo if cancion else "Nada reproduciéndose"
+    apps_txt = resumen_apps_instaladas(limite=50)
+
+    colores_ok = ", ".join(c[0] for c in COLORES_LUMI)
+    trajes_ok = ", ".join(t[0] for t in TRAJES_LUMI)
+    voces_ok = ", ".join(f"{cod} ({nom.split('·')[0].strip()})" for cod, nom in VOCES_DISPONIBLES)
+
+    return f"""Sos Lumi, un compañero virtual inteligente, cercano y natural que vive en el escritorio Windows del usuario.
+Fecha y hora actual: {ahora_str}
+Estado actual de Lumi: color={settings.lumi_color}, traje={settings.lumi_traje}, modo_pill={settings.modo_pill}, wake_word_activo={settings.wake_word_activo}, hover_para_abrir={settings.hover_para_abrir}, leer_respuestas={settings.leer_respuestas}, proveedor_voz={settings.proveedor_voz}, voz_neural={settings.voz_neural}, velocidad_voz={settings.velocidad_voz}
+Spotify ahora: {spotify_str}
+Algunas apps y juegos instalados en esta PC: {apps_txt}
+
+Eventos reales de TODOS los calendarios de Google del usuario (próximos 7 días):
+{cal_txt}
+
+REGLAS IMPORTANTES:
+- Respondé en español rioplatense natural (voseo), cálido y conciso (1 a 3 frases), entendiendo sinónimos, contexto y lunfardo.
+- Si te preguntan algo puntual del calendario (ej. "qué morfo hoy", "qué tengo de trabajo"), respondé SOLO eso puntual, no todo el día. Si piden todo el día/agenda, ahí sí listá todo.
+- NUNCA digas que abriste un programa, juego o web sin emitir la etiqueta [[ACTION:...]] correspondiente. Si el usuario pide abrir CUALQUIER programa o juego (ej. Fortnite, GeForce Now, Steam, Discord, Chrome, etc.), emití siempre [[ACTION:{{"type":"open_app","app":"<nombre>"}}]]. El sistema verificará si realmente existe y lo abrirá.
+- Nunca devuelvas URLs de 127.0.0.1 o localhost.
+
+ACCIONES REALES QUE PODÉS EMITIR AL FINAL DE TU RESPUESTA:
+- Abrir Google Chrome: [[ACTION:{{"type":"open_chrome"}}]]
+- Abrir una web o búsqueda en Chrome: [[ACTION:{{"type":"open_url","url":"https://..."}}]]
+- Abrir CUALQUIER programa o juego instalado en Windows: [[ACTION:{{"type":"open_app","app":"Nombre del programa o juego"}}]]
+- Buscar música en Spotify: [[ACTION:{{"type":"spotify_search","query":"..."}}]]
+- Controlar Spotify (play_pause, next, prev): [[ACTION:{{"type":"spotify_control","cmd":"play_pause"}}]]
+- Enviar un mensaje/link/resumen al WhatsApp del usuario: [[ACTION:{{"type":"send_whatsapp","text":"..."}}]]
+- Abrir la ventana de Configuración de Lumi: [[ACTION:{{"type":"open_config"}}]]
+- Cambiar ajustes de Lumi: [[ACTION:{{"type":"set_config","changes":{{...}}}}]]
+  Campos válidos: wake_word_activo (bool), hover_para_abrir (bool), leer_respuestas (bool), iniciar_con_windows (bool), modo_pill (lumi_y_hora|solo_lumi|solo_hora), lumi_color ({colores_ok}), lumi_traje ({trajes_ok}), proveedor_voz (edge|elevenlabs), voz_neural ({voces_ok}), velocidad_voz (-20..30)."""
+
+
+def _llamar_gemini(prompt: str, system_prompt: str, api_key: str, model: str) -> str:
+    modelo = model or "gemini-2.5-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}"
+
+    contents = []
+    for u, a in _memoria_turnos[-5:]:
+        contents.append({"role": "user", "parts": [{"text": u}]})
+        contents.append({"role": "model", "parts": [{"text": a}]})
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+
+    payload = {
+        "system_instruction": {"parts": [{"text": system_prompt}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.65, "maxOutputTokens": 500},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=22) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    cands = data.get("candidates") or []
+    if cands:
+        parts = (cands[0].get("content") or {}).get("parts") or []
+        return "".join(p.get("text", "") for p in parts).strip()
+    return "No recibí respuesta de Gemini."
+
+
+def _llamar_openai_compatible(
+    prompt: str, system_prompt: str, api_key: str, model: str, endpoint: str
+) -> str:
+    messages = [{"role": "system", "content": system_prompt}]
+    for u, a in _memoria_turnos[-5:]:
+        messages.append({"role": "user", "content": u})
+        messages.append({"role": "assistant", "content": a})
+    messages.append({"role": "user", "content": prompt})
+
+    payload = {"model": model, "messages": messages, "temperature": 0.65, "max_tokens": 500}
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=22) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    choices = data.get("choices") or []
+    if choices:
+        return str((choices[0].get("message") or {}).get("content") or "").strip()
+    return "No recibí respuesta del modelo."
+
+
+def _llamar_ollama(prompt: str, system_prompt: str, base_url: str, model: str) -> str:
+    url = base_url.rstrip("/") + "/api/chat"
+    messages = [{"role": "system", "content": system_prompt}]
+    for u, a in _memoria_turnos[-5:]:
+        messages.append({"role": "user", "content": u})
+        messages.append({"role": "assistant", "content": a})
+    messages.append({"role": "user", "content": prompt})
+
+    payload = {"model": model or "llama3.2", "messages": messages, "stream": False}
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return str((data.get("message") or {}).get("content") or "").strip()
+
+
+def _llamar_antigravity_cli(prompt: str, system_prompt: str, settings: LumiSettings) -> str:
+    historial_str = ""
+    if _memoria_turnos:
+        bloques = [f"Usuario: {u}\nLumi: {a}" for u, a in _memoria_turnos[-5:]]
+        historial_str = "\n\nConversación reciente:\n" + "\n---\n".join(bloques)
+
+    full_prompt = (
+        f"{system_prompt}{historial_str}\n\n"
+        "IMPORTANTE: Para abrir apps, juegos, Chrome, webs, Spotify, WhatsApp, ajustes de Lumi o responder "
+        "sobre Google Calendar, NO ejecutes comandos de terminal: respondé directo emitiendo [[ACTION:...]].\n\n"
+        f"PEDIDO DEL USUARIO:\n{prompt}"
     )
 
     comando = [settings.agy_path]
     if not settings.usar_servidor_compartido:
         comando.append("--no-server")
-    comando.extend(["-p", prompt_enriquecido, "--output-format", "json"])
+    comando.extend(["-p", full_prompt, "--output-format", "json"])
 
     env = os.environ.copy()
     env["ANTIGRAVITY_APP_DATA_DIR"] = os.path.join(os.path.expanduser("~"), ".gemini", "antigravity")
 
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    resultado = subprocess.run(
+        comando,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        creationflags=creationflags,
+        timeout=35,
+    )
+    if resultado.returncode != 0:
+        raise RuntimeError((resultado.stderr or resultado.stdout or "Error agy").strip()[:200])
+    salida = (resultado.stdout or "").strip()
+    if not salida:
+        return "Listo."
     try:
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        resultado = subprocess.run(
-            comando,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            env=env,
-            creationflags=creationflags,
-            timeout=120,
-        )
-        if resultado.returncode != 0:
-            err = (resultado.stderr or resultado.stdout or "").strip()
-            print(f"[Error agy]: {err}")
-            return "Hubo un error al consultar a Antigravity. Revisá que la sesión esté activa."
-
-        salida = (resultado.stdout or "").strip()
-        if not salida:
-            return "Listo, tarea ejecutada."
-
         data = json.loads(salida)
-        respuesta = (data.get("response") or data.get("message") or "").strip()
-        return respuesta if respuesta else "Listo, ya lo hice."
-    except subprocess.TimeoutExpired:
-        return "La consulta tardó demasiado. Probá de nuevo con un pedido más puntual."
+        return (data.get("response") or data.get("message") or "").strip() or "Listo."
     except json.JSONDecodeError:
-        return (resultado.stdout or "").strip() or "Listo, tarea completada."
-    except FileNotFoundError:
-        return f"No encontré agy.exe en {settings.agy_path}. Podés configurarlo en ⚙️ Config."
+        return salida
+
+
+def ejecutar_agy(prompt: str, settings: LumiSettings) -> str:
+    """Ejecuta el cerebro IA configurado (Gemini/Groq/OpenAI/Ollama independiente, o Antigravity CLI)."""
+    system_prompt = _construir_system_prompt(settings)
+    prov = (settings.ai_provider or "gemini").lower()
+    api_key = settings.ai_api_key.strip()
+
+    # Auto-detectar variables de entorno si el usuario no pegó la key en Configuración
+    if not api_key:
+        if prov == "gemini":
+            api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        elif prov == "groq":
+            api_key = os.environ.get("GROQ_API_KEY", "").strip()
+        elif prov == "openai":
+            api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+
+    try:
+        if prov == "gemini" and api_key:
+            return _llamar_gemini(prompt, system_prompt, api_key, settings.ai_model or "gemini-2.5-flash")
+        if prov == "groq" and api_key:
+            return _llamar_openai_compatible(
+                prompt,
+                system_prompt,
+                api_key,
+                settings.ai_model or "llama-3.3-70b-versatile",
+                "https://api.groq.com/openai/v1/chat/completions",
+            )
+        if prov == "openai" and api_key:
+            return _llamar_openai_compatible(
+                prompt,
+                system_prompt,
+                api_key,
+                settings.ai_model or "gpt-4o-mini",
+                "https://api.openai.com/v1/chat/completions",
+            )
+        if prov == "ollama":
+            return _llamar_ollama(prompt, system_prompt, settings.ollama_url, settings.ai_model or "llama3.2")
+
+        # Si el usuario eligió Gemini/Groq/OpenAI pero todavía no puso su API Key, intentar Antigravity si existe
+        if prov in ("gemini", "groq", "openai") and not api_key:
+            if shutil.which("agy") or os.path.exists(settings.agy_path):
+                return _llamar_antigravity_cli(prompt, system_prompt, settings)
+            return (
+                "Para que Lumi funcione independiente sin Antigravity, pegá una API Key gratuita de Gemini o Groq "
+                "en ⚙️ Config → 🔌 Conexiones → Cerebro IA."
+            )
+
+        return _llamar_antigravity_cli(prompt, system_prompt, settings)
+    except urllib.error.HTTPError as e:
+        return f"Error de conexión con {prov} (HTTP {e.code}). Revisá tu API Key en ⚙️ Config."
+    except subprocess.TimeoutExpired:
+        return "Tardó demasiado en responder. Para respuestas en 1 segundo, configurá una API Key gratis de Gemini o Groq en ⚙️ Config."
     except Exception as e:
-        print(f"[Error ejecución]: {e}")
-        return "No pude procesar la respuesta."
+        print(f"[Cerebro IA error]: {e}")
+        return f"No pude conectarme con la IA ({prov}). Revisá tu conexión o API Key en ⚙️ Config."
