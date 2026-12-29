@@ -6,12 +6,17 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Callable
+
+import numpy as np
+import soundfile as sf
+import speech_recognition as sr
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHATSAPP_DIR = os.path.join(BASE_DIR, "whatsapp_data")
@@ -280,14 +285,106 @@ class WhatsAppBridge:
 
         return msg_id, chat_jid, str(body).strip(), es_mio
 
+    def _buscar_ruta_audio(self, data: dict) -> str | None:
+        """Busca si el webhook de GOWA trae una nota de voz / audio descargado o URL."""
+        p = data.get("payload") if isinstance(data.get("payload"), dict) else data
+        candidatos: list[str] = []
+
+        for key in ("audio", "voice", "ptt", "media", "file"):
+            val = p.get(key)
+            if isinstance(val, str) and val.strip():
+                candidatos.append(val.strip())
+            elif isinstance(val, dict):
+                for sub in ("path", "file_path", "media_path", "url", "filename"):
+                    sv = val.get(sub)
+                    if isinstance(sv, str) and sv.strip():
+                        candidatos.append(sv.strip())
+
+        for key in ("media_path", "file_path", "path"):
+            val = p.get(key)
+            if isinstance(val, str) and val.strip():
+                candidatos.append(val.strip())
+
+        # Si el tipo de mensaje es audio/ptt pero vino en otro campo
+        for c in candidatos:
+            low = c.lower()
+            if any(low.endswith(ext) for ext in (".ogg", ".opus", ".mp3", ".m4a", ".wav", ".oga")) or "audio" in low or "media" in low:
+                if os.path.isabs(c) and os.path.exists(c):
+                    return c
+                rel = os.path.join(WHATSAPP_DIR, c.lstrip("/\\"))
+                if os.path.exists(rel):
+                    return rel
+                if c.startswith("http://") or c.startswith("https://"):
+                    return c
+                if c.startswith("/statics/"):
+                    return f"{GOWA_BASE}{c}"
+        return None
+
+    def _transcribir_audio_whatsapp(self, fuente: str, idioma: str = "es-AR") -> str:
+        """Decodifica audio de WhatsApp (.ogg/Opus/mp3/wav) y lo transcribe a texto."""
+        tmp_in = ""
+        tmp_wav = ""
+        try:
+            ruta_local = fuente
+            if fuente.startswith("http://") or fuente.startswith("https://"):
+                with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as tf:
+                    tmp_in = tf.name
+                with urllib.request.urlopen(fuente, timeout=12) as resp:
+                    with open(tmp_in, "wb") as f:
+                        f.write(resp.read())
+                ruta_local = tmp_in
+
+            data, sr_orig = sf.read(ruta_local, dtype="float32")
+            if data.ndim > 1:
+                data = np.mean(data, axis=1)
+
+            # Re-muestrear simple a 16 kHz si hace falta para SpeechRecognition
+            target_sr = 16000
+            if sr_orig != target_sr and len(data) > 0:
+                n_out = int(round(len(data) * target_sr / sr_orig))
+                x_old = np.linspace(0.0, 1.0, len(data), endpoint=False)
+                x_new = np.linspace(0.0, 1.0, n_out, endpoint=False)
+                data = np.interp(x_new, x_old, data).astype(np.float32)
+
+            pcm16 = np.clip(data * 32767.0, -32768, 32767).astype(np.int16)
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tw:
+                tmp_wav = tw.name
+            sf.write(tmp_wav, pcm16, target_sr)
+
+            rec = sr.Recognizer()
+            with sr.AudioFile(tmp_wav) as src:
+                audio = rec.record(src)
+            return rec.recognize_google(audio, language=idioma).strip()
+        except sr.UnknownValueError:
+            return ""
+        except Exception as e:
+            print(f"[WhatsApp audio transcribe]: {e}")
+            return ""
+        finally:
+            for p_tmp in (tmp_in, tmp_wav):
+                if p_tmp and os.path.exists(p_tmp):
+                    try:
+                        os.remove(p_tmp)
+                    except OSError:
+                        pass
+
     def _procesar_webhook(self, data: dict) -> None:
         if not self.on_remote_command:
             return
         if not self._my_jid:
             self.actualizar_mi_jid()
 
+        # Guardar último webhook localmente (en whatsapp_data, ignorado por Git) para diagnóstico
+        try:
+            with open(os.path.join(WHATSAPP_DIR, "last_webhook.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
         msg_id, chat_jid, texto, es_mio = self._extraer_texto_y_remitente(data)
-        if not texto:
+        ruta_audio = self._buscar_ruta_audio(data)
+
+        if not texto and not ruta_audio:
             return
         if msg_id:
             if msg_id in self._seen_ids:
@@ -297,22 +394,25 @@ class WhatsAppBridge:
                 self._seen_ids.clear()
 
         # Ignorar grupos y respuestas propias de Lumi (evita bucles infinitos)
-        if "@g.us" in chat_jid or texto.startswith(REPLY_PREFIX):
+        if "@g.us" in chat_jid or (texto and texto.startswith(REPLY_PREFIX)):
             return
 
-        # Solo aceptar comandos desde tu propio WhatsApp
+        # Solo aceptar mensajes de tu propio chat de WhatsApp ("Vos mismo")
         my_num = self._my_jid.split("@")[0] if self._my_jid else ""
         if not es_mio and (not my_num or my_num not in chat_jid):
             return
 
-        # Solo responder si el mensaje empieza con "Lumi" o "/lumi"
-        m = _WAKE_WA_RE.match(texto)
-        if not m:
-            return
+        # Si llegó un audio / nota de voz, transcribirlo primero
+        if ruta_audio and not texto:
+            texto = self._transcribir_audio_whatsapp(ruta_audio)
+            if not texto:
+                self.enviar_a_mi_telefono("No llegué a entender bien el audio, ¿me lo repetís?")
+                return
 
-        comando = m.group(1).strip()
+        # Ya NO hace falta escribir "Lumi" adelante en tu chat propio (si lo escribís, se limpia igual)
+        m = _WAKE_WA_RE.match(texto)
+        comando = m.group(1).strip() if (m and m.group(1).strip()) else texto.strip()
         if not comando:
-            self.enviar_a_mi_telefono("¡Acá estoy! Decime qué necesitás que haga en tu compu.")
             return
 
         try:

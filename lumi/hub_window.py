@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSlider,
     QStackedWidget,
     QSystemTrayIcon,
@@ -214,6 +215,27 @@ QTextBrowser#HistoryBox {
     border: 1px solid #2E1F16;
     border-radius: 12px;
     padding: 10px;
+}
+QScrollArea {
+    background: transparent;
+    border: none;
+}
+QScrollBar:vertical {
+    background: #0E0D0F;
+    width: 8px;
+    margin: 2px 0 2px 0;
+    border-radius: 4px;
+}
+QScrollBar::handle:vertical {
+    background: #4A2816;
+    min-height: 28px;
+    border-radius: 4px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #EA580C;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
 }
 """
 
@@ -583,6 +605,16 @@ class LumiHubWindow(QMainWindow):
     def sincronizar_nivel_mic(self, nivel: float) -> None:
         self.hero_pill.actualizar_nivel_mic(nivel)
 
+    def _agregar_pagina_con_scroll(self, page: QWidget) -> None:
+        """Envuelve cada pestaña en un QScrollArea limpio para que nada se amontone sin maximizar."""
+        page.setStyleSheet("background: transparent;")
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(page)
+        self.pages.addWidget(scroll)
+
     def _construir_pagina_personalizar(self) -> None:
         page = QWidget()
         lay = QVBoxLayout(page)
@@ -632,7 +664,7 @@ class LumiHubWindow(QMainWindow):
 
         lay.addStretch()
         self._actualizar_estilos_vestidor()
-        self.pages.addWidget(page)
+        self._agregar_pagina_con_scroll(page)
 
     def _elegir_color(self, clave: str) -> None:
         self._color_seleccionado = clave
@@ -683,12 +715,13 @@ class LumiHubWindow(QMainWindow):
         lay.addWidget(sub)
 
         self.conexiones_widget = ConexionesWidget(on_run_prompt=self.on_run_prompt)
-        lay.addWidget(self.conexiones_widget, 1)
+        lay.addWidget(self.conexiones_widget)
 
         # Tarjeta local de WhatsApp (PC ↔ Teléfono por QR)
         if self.whatsapp_bridge is not None and self.whatsapp_bridge.disponible():
             wa_card = QWidget()
             wa_card.setObjectName("Card")
+            wa_card.setMinimumHeight(44)
             wa_row = QHBoxLayout(wa_card)
             wa_row.setContentsMargins(10, 8, 10, 8)
             wa_row.setSpacing(8)
@@ -753,8 +786,9 @@ class LumiHubWindow(QMainWindow):
         ai_form.addRow("", self.chk_shared)
 
         lay.addWidget(grp_ai)
+        lay.addStretch()
 
-        self.pages.addWidget(page)
+        self._agregar_pagina_con_scroll(page)
 
     def _on_ai_prov_cambiado(self) -> None:
         prov = self.cmb_ai_prov.currentData()
@@ -954,7 +988,7 @@ class LumiHubWindow(QMainWindow):
 
         lay.addStretch()
         self._actualizar_visibilidad_proveedor()
-        self.pages.addWidget(page)
+        self._agregar_pagina_con_scroll(page)
 
     def _construir_pagina_isla(self) -> None:
         page = QWidget()
@@ -999,7 +1033,7 @@ class LumiHubWindow(QMainWindow):
 
         lay.addWidget(grp)
         lay.addStretch()
-        self.pages.addWidget(page)
+        self._agregar_pagina_con_scroll(page)
 
     def _construir_pagina_sistema(self) -> None:
         page = QWidget()
@@ -1023,10 +1057,11 @@ class LumiHubWindow(QMainWindow):
         self.hist_browser.setObjectName("HistoryBox")
         self.hist_browser.setOpenExternalLinks(True)
         self.hist_browser.setHtml("<span style='color:#8C7568;'>Todavía no hay consultas en esta sesión.</span>")
+        self.hist_browser.setMinimumHeight(140)
         hl.addWidget(self.hist_browser)
         lay.addWidget(grp_hist, 1)
 
-        self.pages.addWidget(page)
+        self._agregar_pagina_con_scroll(page)
 
     def _on_proveedor_cambiado(self) -> None:
         self._actualizar_visibilidad_proveedor()

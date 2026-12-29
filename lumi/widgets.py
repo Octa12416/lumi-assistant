@@ -300,6 +300,7 @@ class ConexionesWidget(QWidget):
         for app in detectar_conexiones():
             card = QWidget()
             card.setObjectName("Card")
+            card.setMinimumHeight(42)
             row = QHBoxLayout(card)
             row.setContentsMargins(10, 7, 10, 7)
             row.setSpacing(8)

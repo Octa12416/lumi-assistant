@@ -43,7 +43,7 @@ MODOS_PILL: list[tuple[str, str]] = [
 ]
 
 PROVEEDORES_IA: list[tuple[str, str, str, str]] = [
-    ("gemini", "Google Gemini (Gratis · 1-2s · Independiente)", "gemini-2.5-flash", "https://aistudio.google.com/apikey"),
+    ("gemini", "Google Gemini (Gratis · 1-2s · Independiente)", "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey"),
     ("groq", "Groq · Llama 3.3 (Gratis · <1s · Independiente)", "llama-3.3-70b-versatile", "https://console.groq.com/keys"),
     ("openai", "OpenAI · GPT-4o mini (Independiente)", "gpt-4o-mini", "https://platform.openai.com/api-keys"),
     ("ollama", "Ollama Local (100% Offline en tu PC · Gratis)", "llama3.2", "https://ollama.com"),
@@ -121,7 +121,7 @@ class LumiSettings:
     # Cerebro IA independiente (gemini | groq | openai | ollama | antigravity)
     ai_provider: str = "gemini"
     ai_api_key: str = ""
-    ai_model: str = "gemini-2.5-flash"
+    ai_model: str = "gemini-3.5-flash-lite"
     ollama_url: str = "http://127.0.0.1:11434"
 
     # Conexión Antigravity CLI (opcional)

@@ -15,7 +15,12 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from lumi.actions import ejecutar_acciones_ia
-from lumi.agy_client import ejecutar_agy, refrescar_contexto_calendarios, registrar_turno_memoria
+from lumi.agy_client import (
+    ejecutar_agy,
+    precalentar_ollama,
+    refrescar_contexto_calendarios,
+    registrar_turno_memoria,
+)
 from lumi.app_launcher import refrescar_indice_apps
 from lumi.hub_window import LumiHubWindow
 from lumi.island_ui import LumiIsland, crear_icono_lumi
@@ -224,9 +229,10 @@ class LumiController:
     def iniciar(self) -> None:
         aplicar_inicio_windows(self.settings.iniciar_con_windows)
         self.whatsapp.iniciar()
-        # Pre-cargar calendarios e índice de programas/juegos en segundo plano
+        # Pre-cargar calendarios, índice de programas/juegos y modelo Ollama en segundo plano
         threading.Thread(target=refrescar_contexto_calendarios, kwargs={"forzar": True}, daemon=True).start()
         threading.Thread(target=refrescar_indice_apps, kwargs={"forzar": True}, daemon=True).start()
+        threading.Thread(target=precalentar_ollama, args=(self.settings,), daemon=True).start()
         self.island.show()
         # La ventana de configuración queda cerrada hasta abrirla desde la bandeja del sistema o ⚙️ Config
         threading.Thread(target=self._loop_tecla_voz, daemon=True).start()

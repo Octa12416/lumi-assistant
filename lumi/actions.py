@@ -8,7 +8,18 @@ import re
 import urllib.parse
 from dataclasses import dataclass
 
-from lumi.app_launcher import abrir_app_o_juego, abrir_en_chrome
+from lumi.app_launcher import abrir_app_o_juego, abrir_en_chrome, refrescar_indice_apps
+from lumi.pc_control import (
+    abrir_carpeta,
+    ajustar_volumen,
+    cerrar_app,
+    control_ventana_o_sistema,
+    desinstalar_programa,
+    ejecutar_powershell,
+    establecer_volumen,
+    instalar_programa,
+    silenciar_volumen,
+)
 from lumi.settings import COLORES_LUMI, TRAJES_LUMI, LumiSettings, aplicar_inicio_windows
 from lumi.spotify_tracker import spotify_anterior, spotify_play_pause, spotify_siguiente
 
@@ -60,6 +71,48 @@ def ejecutar_acciones_ia(respuesta_ia: str, settings: LumiSettings) -> Resultado
             elif tipo == "open_app":
                 app_name = str(act.get("app") or "").strip()
                 ok, detalle = abrir_app_o_juego(app_name)
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "close_app":
+                app_name = str(act.get("app") or "").strip()
+                ok, detalle = cerrar_app(app_name)
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "volume_set":
+                ok, detalle = establecer_volumen(int(act.get("level", 50)))
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "volume_change":
+                ok, detalle = ajustar_volumen(int(act.get("delta", 10)))
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "volume_mute":
+                mute_val = act.get("mute")
+                ok, detalle = silenciar_volumen(None if mute_val is None else bool(mute_val))
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "system_cmd":
+                ok, detalle = control_ventana_o_sistema(str(act.get("cmd") or ""))
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "open_folder":
+                ok, detalle = abrir_carpeta(str(act.get("folder") or ""))
+                if not ok:
+                    errores.append(detalle)
+            elif tipo == "install_app":
+                ok, detalle = instalar_programa(str(act.get("app") or ""))
+                if ok:
+                    refrescar_indice_apps(forzar=True)
+                else:
+                    errores.append(detalle)
+            elif tipo == "uninstall_app":
+                ok, detalle = desinstalar_programa(str(act.get("app") or ""))
+                if ok:
+                    refrescar_indice_apps(forzar=True)
+                else:
+                    errores.append(detalle)
+            elif tipo == "run_powershell":
+                ok, detalle = ejecutar_powershell(str(act.get("command") or ""))
                 if not ok:
                     errores.append(detalle)
             elif tipo == "spotify_search":

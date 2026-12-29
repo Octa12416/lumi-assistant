@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from lumi.app_launcher import resumen_apps_instaladas
+from lumi.pc_control import obtener_volumen
 from lumi.settings import COLORES_LUMI, TRAJES_LUMI, VOCES_DISPONIBLES, LumiSettings
 from lumi.spotify_tracker import obtener_cancion_spotify
 
@@ -170,6 +171,8 @@ def _construir_system_prompt(settings: LumiSettings) -> str:
     cal_txt = refrescar_contexto_calendarios(forzar=False) or "(Sin calendario conectado)"
     cancion = obtener_cancion_spotify()
     spotify_str = cancion.texto_completo if cancion else "Nada reproduciéndose"
+    vol = obtener_volumen()
+    vol_str = f"{vol}%" if vol is not None else "desconocido"
     apps_txt = resumen_apps_instaladas(limite=50)
 
     colores_ok = ", ".join(c[0] for c in COLORES_LUMI)
@@ -179,7 +182,7 @@ def _construir_system_prompt(settings: LumiSettings) -> str:
     return f"""Sos Lumi, un compañero virtual inteligente, cercano y natural que vive en el escritorio Windows del usuario.
 Fecha y hora actual: {ahora_str}
 Estado actual de Lumi: color={settings.lumi_color}, traje={settings.lumi_traje}, modo_pill={settings.modo_pill}, wake_word_activo={settings.wake_word_activo}, hover_para_abrir={settings.hover_para_abrir}, leer_respuestas={settings.leer_respuestas}, proveedor_voz={settings.proveedor_voz}, voz_neural={settings.voz_neural}, velocidad_voz={settings.velocidad_voz}
-Spotify ahora: {spotify_str}
+Volumen actual de Windows: {vol_str} | Spotify ahora: {spotify_str}
 Algunas apps y juegos instalados en esta PC: {apps_txt}
 
 Eventos reales de TODOS los calendarios de Google del usuario (próximos 7 días):
@@ -188,13 +191,24 @@ Eventos reales de TODOS los calendarios de Google del usuario (próximos 7 días
 REGLAS IMPORTANTES:
 - Respondé en español rioplatense natural (voseo), cálido y conciso (1 a 3 frases), entendiendo sinónimos, contexto y lunfardo.
 - Si te preguntan algo puntual del calendario (ej. "qué morfo hoy", "qué tengo de trabajo"), respondé SOLO eso puntual, no todo el día. Si piden todo el día/agenda, ahí sí listá todo.
-- NUNCA digas que abriste un programa, juego o web sin emitir la etiqueta [[ACTION:...]] correspondiente. Si el usuario pide abrir CUALQUIER programa o juego (ej. Fortnite, GeForce Now, Steam, Discord, Chrome, etc.), emití siempre [[ACTION:{{"type":"open_app","app":"<nombre>"}}]]. El sistema verificará si realmente existe y lo abrirá.
+- SÍ tenés permiso total para abrir, cerrar, INSTALAR y DESINSTALAR cualquier programa o juego, cerrar pestañas/ventanas, controlar el volumen de Windows, abrir carpetas, ejecutar tareas de Windows con PowerShell y controlar Spotify cuando el usuario te lo pida. NUNCA digas "no puedo desinstalar", "no puedo instalar" ni "no puedo cerrar aplicaciones".
+- Solo ejecutá acciones que el usuario te haya pedido (nunca hagas cosas destructivas por tu cuenta).
+- NUNCA digas que hiciste una acción sin emitir la etiqueta [[ACTION:...]] correspondiente al final de tu respuesta.
 - Nunca devuelvas URLs de 127.0.0.1 o localhost.
 
 ACCIONES REALES QUE PODÉS EMITIR AL FINAL DE TU RESPUESTA:
 - Abrir Google Chrome: [[ACTION:{{"type":"open_chrome"}}]]
 - Abrir una web o búsqueda en Chrome: [[ACTION:{{"type":"open_url","url":"https://..."}}]]
-- Abrir CUALQUIER programa o juego instalado en Windows: [[ACTION:{{"type":"open_app","app":"Nombre del programa o juego"}}]]
+- Abrir CUALQUIER programa o juego en Windows: [[ACTION:{{"type":"open_app","app":"Nombre del programa o juego"}}]]
+- Cerrar CUALQUIER programa o juego abierto: [[ACTION:{{"type":"close_app","app":"Nombre del programa o juego"}}]]
+- Instalar CUALQUIER programa en Windows (vía winget): [[ACTION:{{"type":"install_app","app":"Nombre del programa"}}]]
+- Desinstalar CUALQUIER programa instalado en Windows: [[ACTION:{{"type":"uninstall_app","app":"Nombre del programa"}}]]
+- Ejecutar una acción general de Windows con PowerShell (crear/mover/borrar archivos o carpetas, vaciar papelera, etc.): [[ACTION:{{"type":"run_powershell","command":"..."}}]]
+- Poner el volumen de Windows en un porcentaje exacto (0..100): [[ACTION:{{"type":"volume_set","level":50}}]]
+- Subir o bajar el volumen (ej. +15 o -15): [[ACTION:{{"type":"volume_change","delta":15}}]]
+- Silenciar / desmutear Windows (true, false o null para alternar): [[ACTION:{{"type":"volume_mute","mute":true}}]]
+- Control de ventanas/sistema (close_tab, close_window, show_desktop, switch_window, lock_pc, screen_off, screen_on, sleep_pc): [[ACTION:{{"type":"system_cmd","cmd":"close_tab"}}]]
+- Abrir carpeta (descargas, documentos, escritorio, imagenes, musica, videos): [[ACTION:{{"type":"open_folder","folder":"descargas"}}]]
 - Buscar música en Spotify: [[ACTION:{{"type":"spotify_search","query":"..."}}]]
 - Controlar Spotify (play_pause, next, prev): [[ACTION:{{"type":"spotify_control","cmd":"play_pause"}}]]
 - Enviar un mensaje/link/resumen al WhatsApp del usuario: [[ACTION:{{"type":"send_whatsapp","text":"..."}}]]
@@ -204,7 +218,7 @@ ACCIONES REALES QUE PODÉS EMITIR AL FINAL DE TU RESPUESTA:
 
 
 def _llamar_gemini(prompt: str, system_prompt: str, api_key: str, model: str) -> str:
-    modelo = model or "gemini-2.5-flash"
+    modelo = model or "gemini-3.5-flash-lite"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}"
 
     contents = []
@@ -261,22 +275,79 @@ def _llamar_openai_compatible(
     return "No recibí respuesta del modelo."
 
 
+def _construir_system_prompt_rapido(settings: LumiSettings) -> str:
+    """Prompt compacto optimizado para máxima velocidad en Ollama local (CPU)."""
+    ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    cal_lines = (refrescar_contexto_calendarios(forzar=False) or "").splitlines()[:12]
+    cal_corto = "\n".join(cal_lines) if cal_lines else "(Sin eventos)"
+    cancion = obtener_cancion_spotify()
+    sp = cancion.texto_completo if cancion else "Nada"
+
+    return f"""Sos Lumi, asistente cercano en español argentino (voseo), breve (1-2 frases).
+Hoy: {ahora_str}. Spotify: {sp}.
+Calendario:
+{cal_corto}
+
+Si piden abrir algo, controlar Spotify, cambiar ajustes o mandar WhatsApp, agregá al final:
+- Chrome: [[ACTION:{{"type":"open_chrome"}}]]
+- Web/búsqueda: [[ACTION:{{"type":"open_url","url":"https://..."}}]]
+- Abrir app/juego: [[ACTION:{{"type":"open_app","app":"Nombre"}}]]
+- Cerrar app/juego: [[ACTION:{{"type":"close_app","app":"Nombre"}}]]
+- Instalar / desinstalar app: [[ACTION:{{"type":"install_app","app":"Nombre"}}]] o [[ACTION:{{"type":"uninstall_app","app":"Nombre"}}]]
+- PowerShell Windows: [[ACTION:{{"type":"run_powershell","command":"..."}}]]
+- Volumen (0..100): [[ACTION:{{"type":"volume_set","level":50}}]] o [[ACTION:{{"type":"volume_mute","mute":true}}]]
+- Ventana/sistema (close_tab, close_window, show_desktop, lock_pc, screen_off, screen_on): [[ACTION:{{"type":"system_cmd","cmd":"close_tab"}}]]
+- Carpeta: [[ACTION:{{"type":"open_folder","folder":"descargas"}}]]
+- Spotify: [[ACTION:{{"type":"spotify_control","cmd":"play_pause|next|prev"}}]] o [[ACTION:{{"type":"spotify_search","query":"..."}}]]
+- WhatsApp: [[ACTION:{{"type":"send_whatsapp","text":"..."}}]]
+- Config Lumi: [[ACTION:{{"type":"set_config","changes":{{"wake_word_activo":false}}}}]] o [[ACTION:{{"type":"open_config"}}]]
+Si preguntan algo puntual del calendario, respondé solo eso."""
+
+
+def precalentar_ollama(settings: LumiSettings) -> None:
+    """Mantiene el modelo de Ollama cargado en RAM para que responda al instante."""
+    if (settings.ai_provider or "").lower() != "ollama":
+        return
+    try:
+        url = settings.ollama_url.rstrip("/") + "/api/generate"
+        payload = {"model": settings.ai_model or "qwen2.5:1.5b", "prompt": "", "keep_alive": "60m"}
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=60).read()
+    except Exception:
+        pass
+
+
 def _llamar_ollama(prompt: str, system_prompt: str, base_url: str, model: str) -> str:
     url = base_url.rstrip("/") + "/api/chat"
     messages = [{"role": "system", "content": system_prompt}]
-    for u, a in _memoria_turnos[-5:]:
+    for u, a in _memoria_turnos[-3:]:
         messages.append({"role": "user", "content": u})
         messages.append({"role": "assistant", "content": a})
     messages.append({"role": "user", "content": prompt})
 
-    payload = {"model": model or "llama3.2", "messages": messages, "stream": False}
+    payload = {
+        "model": model or "qwen2.5:1.5b",
+        "messages": messages,
+        "stream": False,
+        "keep_alive": "60m",
+        "options": {
+            "num_predict": 160,
+            "num_ctx": 2048,
+            "temperature": 0.55,
+        },
+    }
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=45) as resp:
+    with urllib.request.urlopen(req, timeout=90) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return str((data.get("message") or {}).get("content") or "").strip()
 
@@ -341,7 +412,7 @@ def ejecutar_agy(prompt: str, settings: LumiSettings) -> str:
 
     try:
         if prov == "gemini" and api_key:
-            return _llamar_gemini(prompt, system_prompt, api_key, settings.ai_model or "gemini-2.5-flash")
+            return _llamar_gemini(prompt, system_prompt, api_key, settings.ai_model or "gemini-3.5-flash-lite")
         if prov == "groq" and api_key:
             return _llamar_openai_compatible(
                 prompt,
@@ -359,7 +430,8 @@ def ejecutar_agy(prompt: str, settings: LumiSettings) -> str:
                 "https://api.openai.com/v1/chat/completions",
             )
         if prov == "ollama":
-            return _llamar_ollama(prompt, system_prompt, settings.ollama_url, settings.ai_model or "llama3.2")
+            sys_fast = _construir_system_prompt_rapido(settings)
+            return _llamar_ollama(prompt, sys_fast, settings.ollama_url, settings.ai_model or "qwen2.5:1.5b")
 
         # Si el usuario eligió Gemini/Groq/OpenAI pero todavía no puso su API Key, intentar Antigravity si existe
         if prov in ("gemini", "groq", "openai") and not api_key:
