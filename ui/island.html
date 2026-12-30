@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lumi Island</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="island-body">
+  <div id="pillCollapsed" class="pill-collapsed">
+    <canvas id="miniMascot"></canvas>
+    <span id="pillClock" class="pill-clock">00:00</span>
+    <div id="pillLiveStatus" class="pill-live-status">
+      <span id="recDot" class="rec-dot"></span>
+      <span id="pillLiveLabel" class="pill-live-label">Escuchando</span>
+      <div id="miniWave" class="mini-wave">
+        <div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div>
+      </div>
+    </div>
+    <div id="thinkDots" class="think-dots">
+      <div class="think-dot"></div><div class="think-dot"></div><div class="think-dot"></div>
+    </div>
+  </div>
+
+  <div id="spotifyMini" class="spotify-mini">
+    <img id="spCover" class="spotify-cover" alt="" />
+    <span id="spTitle" class="spotify-title"></span>
+    <div class="sp-controls">
+      <button class="sp-btn" id="spPrev" title="Anterior">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+      </button>
+      <button class="sp-btn" id="spPlay" title="Pausa / Play">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <button class="sp-btn" id="spNext" title="Siguiente">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="pillExpanded" class="pill-expanded">
+    <div class="exp-top">
+      <div class="mascot-stage">
+        <canvas id="bigMascot"></canvas>
+        <div id="micBars" class="mic-bars">
+          <div class="mic-bar"></div><div class="mic-bar"></div><div class="mic-bar"></div><div class="mic-bar"></div><div class="mic-bar"></div>
+        </div>
+      </div>
+      <div class="bubble-col">
+        <div class="speech-bubble">
+          <div id="promptTag" class="prompt-tag">Lumi listo · F8 o "Lumi"</div>
+          <div id="replyText">¡Hola! Pasá el mouse cuando quieras hablar o escribirme algo.</div>
+        </div>
+        <div id="linksRow" class="links-row"></div>
+      </div>
+    </div>
+    <div class="exp-bottom">
+      <input id="chatInput" class="island-input" type="text" placeholder="Pedile algo a Lumi..." />
+      <button id="btnMic" class="icon-btn" title="Hablar (F8)">🎤</button>
+      <button id="btnConfig" class="icon-btn" title="Configuración">⚙️</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { LumiMascot } from "./mascot.js";
+    const { invoke } = window.__TAURI__.core;
+    const { listen } = window.__TAURI__.event;
+
+    const pillCollapsed = document.getElementById("pillCollapsed");
+    const pillClock = document.getElementById("pillClock");
+    const pillExpanded = document.getElementById("pillExpanded");
+    const spotifyMini = document.getElementById("spotifyMini");
+    const spCover = document.getElementById("spCover");
+    const spTitle = document.getElementById("spTitle");
+    const promptTag = document.getElementById("promptTag");
+    const replyText = document.getElementById("replyText");
+    const linksRow = document.getElementById("linksRow");
+    const chatInput = document.getElementById("chatInput");
+    const micBars = document.getElementById("micBars");
+    const bars = Array.from(micBars.querySelectorAll(".mic-bar"));
+    const pillLiveStatus = document.getElementById("pillLiveStatus");
+    const recDot = document.getElementById("recDot");
+    const pillLiveLabel = document.getElementById("pillLiveLabel");
+    const miniWave = document.getElementById("miniWave");
+    const miniWaveBars = Array.from(miniWave.querySelectorAll(".mini-wave-bar"));
+    const thinkDots = document.getElementById("thinkDots");
+
+    const miniMascot = new LumiMascot(document.getElementById("miniMascot"), { size: 24, animated: true });
+    const bigMascot = new LumiMascot(document.getElementById("bigMascot"), { size: 84, animated: true });
+
+    let settings = await invoke("get_settings");
+    let expanded = false;
+    let hasSpotify = false;
+    let currentMood = "idle";
+    let hoverTimer = null;
+    let leaveTimer = null;
+
+    function updateClock() {
+      const d = new Date();
+      pillClock.textContent = d.toTimeString().slice(0, 5);
+    }
+    updateClock();
+    setInterval(updateClock, 5000);
+
+    function applySettings(cfg) {
+      settings = cfg;
+      miniMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
+      bigMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
+      const miniCanvas = document.getElementById("miniMascot");
+      const isListening = currentMood === "listening";
+      const isThinking = currentMood === "thinking";
+      const isSpeaking = currentMood === "speaking";
+
+      pillLiveStatus.classList.toggle("visible", isListening || isSpeaking);
+      thinkDots.classList.toggle("visible", isThinking);
+      recDot.style.display = isListening ? "inline-block" : "none";
+      pillLiveLabel.style.display = isListening ? "inline" : "none";
+      miniWave.classList.toggle("speaking", isSpeaking);
+
+      if (isListening || isThinking || isSpeaking) {
+        miniCanvas.style.display = "block";
+        pillClock.style.display = "none";
+      } else if (cfg.modo_pill === "solo_lumi") {
+        miniCanvas.style.display = "block";
+        pillClock.style.display = "none";
+      } else if (cfg.modo_pill === "solo_hora") {
+        miniCanvas.style.display = "none";
+        pillClock.style.display = "inline";
+      } else {
+        miniCanvas.style.display = "block";
+        pillClock.style.display = "inline";
+      }
+      syncWindowSize();
+    }
+
+    function syncWindowSize() {
+      if (expanded) {
+        invoke("resize_island", { width: 500, height: 252 });
+      } else {
+        let baseW = settings.modo_pill === "solo_lumi" ? 56 : settings.modo_pill === "solo_hora" ? 74 : 104;
+        if (currentMood === "listening") baseW = 166;
+        else if (currentMood === "speaking") baseW = 92;
+        else if (currentMood === "thinking") baseW = 86;
+        const w = hasSpotify ? Math.max(276, baseW) : baseW;
+        const h = hasSpotify ? 78 : 44;
+        invoke("resize_island", { width: w, height: h });
+      }
+    }
+
+    let collapseAnimTimer = null;
+
+    function applyMoodClasses(m) {
+      const classes = ["mood-listening", "mood-thinking", "mood-speaking", "mood-music"];
+      pillCollapsed.classList.remove(...classes);
+      pillExpanded.classList.remove(...classes);
+      if (classes.includes(`mood-${m}`)) {
+        pillCollapsed.classList.add(`mood-${m}`);
+        pillExpanded.classList.add(`mood-${m}`);
+      }
+    }
+
+    function setExpanded(flag) {
+      if (expanded === flag) return;
+      clearTimeout(collapseAnimTimer);
+      expanded = flag;
+      if (expanded) {
+        invoke("resize_island", { width: 500, height: 252 });
+        pillCollapsed.style.display = "none";
+        spotifyMini.style.display = "none";
+        pillExpanded.classList.add("visible");
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => pillExpanded.classList.add("open"));
+        });
+        if (currentMood === "idle") {
+          miniMascot.setMood("hover");
+          bigMascot.setMood("hover");
+        }
+      } else {
+        pillExpanded.classList.remove("open");
+        collapseAnimTimer = setTimeout(() => {
+          if (expanded) return;
+          pillExpanded.classList.remove("visible");
+          pillCollapsed.style.display = "flex";
+          spotifyMini.style.display = hasSpotify ? "flex" : "none";
+          if (currentMood === "idle") {
+            miniMascot.setMood(hasSpotify ? "music" : "idle");
+            bigMascot.setMood(hasSpotify ? "music" : "idle");
+          }
+          syncWindowSize();
+        }, 240);
+      }
+    }
+
+    document.body.addEventListener("mouseenter", () => {
+      clearTimeout(leaveTimer);
+      if (!settings.hover_para_abrir || expanded) return;
+      hoverTimer = setTimeout(() => setExpanded(true), settings.hover_abrir_ms || 130);
+    });
+
+    document.body.addEventListener("mouseleave", () => {
+      clearTimeout(hoverTimer);
+      if (document.activeElement === chatInput) return;
+      leaveTimer = setTimeout(() => setExpanded(false), settings.hover_cerrar_ms || 440);
+    });
+
+    pillCollapsed.addEventListener("click", () => setExpanded(!expanded));
+
+    chatInput.addEventListener("input", () => {
+      const p = Math.min(1, chatInput.value.length / 26);
+      bigMascot.setTypingProgress(p);
+      bigMascot.setMood(chatInput.value.length > 0 ? "typing" : "hover");
+    });
+
+    chatInput.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!document.body.matches(":hover")) setExpanded(false);
+      }, 250);
+    });
+
+    chatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && chatInput.value.trim()) {
+        const msg = chatInput.value.trim();
+        chatInput.value = "";
+        promptTag.textContent = `Vos: ${msg}`;
+        replyText.textContent = "Pensando...";
+        linksRow.innerHTML = "";
+        invoke("send_message", { text: msg });
+      }
+    });
+
+    document.getElementById("btnMic").addEventListener("click", () => invoke("start_voice_input"));
+    document.getElementById("btnConfig").addEventListener("click", () => invoke("open_hub"));
+    document.getElementById("spPrev").addEventListener("click", (e) => { e.stopPropagation(); invoke("spotify_action", { cmd: "prev" }); });
+    document.getElementById("spPlay").addEventListener("click", (e) => { e.stopPropagation(); invoke("spotify_action", { cmd: "play_pause" }); });
+    document.getElementById("spNext").addEventListener("click", (e) => { e.stopPropagation(); invoke("spotify_action", { cmd: "next" }); });
+
+    await listen("settings-updated", (ev) => applySettings(ev.payload));
+
+    await listen("lumi-mood", (ev) => {
+      currentMood = ev.payload || "idle";
+      const displayMood = currentMood === "idle" && hasSpotify ? "music" : currentMood;
+      miniMascot.setMood(displayMood);
+      bigMascot.setMood(displayMood);
+      applyMoodClasses(displayMood);
+      micBars.classList.toggle("active", currentMood === "listening");
+      applySettings(settings);
+    });
+
+    await listen("mic-level", (ev) => {
+      const lvl = Number(ev.payload) || 0;
+      miniMascot.setMicLevel(lvl);
+      bigMascot.setMicLevel(lvl);
+      const mults = [0.65, 1.0, 1.35, 1.0, 0.65];
+      bars.forEach((b, i) => {
+        b.style.height = `${Math.max(4, Math.min(16, Math.round(4 + lvl * 13 * mults[i])))}px`;
+      });
+      if (currentMood === "listening") {
+        miniWaveBars.forEach((b, i) => {
+          b.style.height = `${Math.max(4, Math.min(16, Math.round(4 + lvl * 13 * mults[i])))}px`;
+        });
+      }
+    });
+
+    let autoReadCloseTimer = null;
+
+    await listen("lumi-reply", (ev) => {
+      const { prompt, reply, links } = ev.payload;
+      promptTag.textContent = `Vos: ${prompt}`;
+      replyText.textContent = reply;
+      linksRow.innerHTML = "";
+      (links || []).forEach((lk) => {
+        const chip = document.createElement("button");
+        chip.className = "link-chip";
+        chip.textContent = `🔗 ${lk.label}`;
+        chip.addEventListener("click", () => invoke("open_external_url", { url: lk.url }));
+        linksRow.appendChild(chip);
+      });
+      // Si la lectura en voz alta está desactivada, abrir el cuadro grande para poder leer el mensaje
+      clearTimeout(autoReadCloseTimer);
+      if (!settings.leer_respuestas) {
+        setExpanded(true);
+        autoReadCloseTimer = setTimeout(() => {
+          if (!document.body.matches(":hover") && document.activeElement !== chatInput) {
+            setExpanded(false);
+          }
+        }, 9000);
+      }
+    });
+
+    await listen("spotify-update", (ev) => {
+      const tr = ev.payload;
+      if (tr) {
+        hasSpotify = true;
+        spTitle.textContent = tr.short_text;
+        spCover.src = tr.cover_data_url || "";
+        spCover.style.display = tr.cover_data_url ? "block" : "none";
+        if (!expanded) {
+          spotifyMini.classList.add("visible");
+          spotifyMini.style.display = "flex";
+        }
+        if (currentMood === "idle") {
+          miniMascot.setMood("music");
+          bigMascot.setMood("music");
+        }
+      } else {
+        hasSpotify = false;
+        spotifyMini.classList.remove("visible");
+        spotifyMini.style.display = "none";
+        if (currentMood === "idle") {
+          miniMascot.setMood("idle");
+          bigMascot.setMood("idle");
+        }
+      }
+      syncWindowSize();
+    });
+
+    await listen("trigger-voice", () => invoke("start_voice_input"));
+
+    applySettings(settings);
+  </script>
+</body>
+</html>

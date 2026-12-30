@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lumi — Configuración y Conexiones</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="hub-body">
+  <div class="hub-hero">
+    <canvas id="heroMascot"></canvas>
+    <div class="hub-hero-info">
+      <div class="hub-hero-title">Lumi Assistant</div>
+      <div id="heroSub" class="hub-hero-sub">Compañero IA de escritorio · Cambios guardados automáticamente</div>
+    </div>
+    <button id="btnUpdateBanner" class="btn btn-primary" style="display:none;font-size:11.5px">⬆️ Actualización en GitHub</button>
+  </div>
+
+  <div class="hub-main">
+    <nav class="hub-nav">
+      <button class="nav-btn active" data-tab="personalizar">🎨 Personalizar</button>
+      <button class="nav-btn" data-tab="conexiones">🔌 Conexiones</button>
+      <button class="nav-btn" data-tab="voz">🎙️ Voz y Lumi</button>
+      <button class="nav-btn" data-tab="pestana">✨ Pestaña</button>
+      <button class="nav-btn" data-tab="pc">💻 PC e Historial</button>
+    </nav>
+
+    <main class="hub-content">
+      <!-- TAB 1: PERSONALIZAR -->
+      <section id="tab-personalizar" class="tab-panel active">
+        <div class="card">
+          <div class="card-title">Color de Lumi</div>
+          <div id="colorSwatches" class="swatches"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Trajes y Accesorios</div>
+          <div id="outfitGrid" class="outfit-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CONEXIONES -->
+      <section id="tab-conexiones" class="tab-panel">
+        <div class="card">
+          <div class="card-title">🧠 Cerebro IA</div>
+          <div class="card-desc">Elegí el proveedor de IA para que Lumi funcione.</div>
+          <div class="row">
+            <span class="field-label">Proveedor</span>
+            <select id="aiProvider">
+              <option value="gemini">Google Gemini (Gratis · 1-2s)</option>
+              <option value="groq">Groq · Llama 3.3 (Gratis · &lt;1s)</option>
+              <option value="openai">OpenAI · GPT-4o mini</option>
+              <option value="ollama">Ollama Local (100% Offline)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="field-label">Modelo</span>
+            <input id="aiModel" type="text" style="width:260px" placeholder="gemini-3.5-flash-lite" />
+          </div>
+          <div class="row">
+            <span class="field-label">API Key</span>
+            <input id="aiApiKey" type="password" style="width:260px" placeholder="Pegá tu API Key..." />
+          </div>
+          <div class="row">
+            <span class="field-label">Ollama URL (si usás local)</span>
+            <input id="ollamaUrl" type="text" style="width:260px" placeholder="http://127.0.0.1:11434" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="card-title">💬 WhatsApp (Tu chat propio)</div>
+              <div id="waStatus" class="card-desc">Verificando estado...</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button id="btnWaQr" class="btn">Vincular QR</button>
+              <button id="btnWaTest" class="btn">Enviar prueba</button>
+            </div>
+          </div>
+          <div id="waQrBox" style="display:none;align-items:center;gap:14px;margin-top:6px">
+            <img id="waQrImg" style="width:150px;height:150px;border-radius:12px;background:#fff;padding:6px" />
+            <div id="waQrMsg" class="card-desc"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="card-title">🎵 Spotify (Cuenta conectada)</div>
+              <div id="spStatus" class="card-desc">Conectá tu cuenta para reproducir playlists, canciones y modos (aleatorio/repetir) por voz.</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button id="btnSpConnect" class="btn btn-primary">Conectar Spotify</button>
+              <button id="btnSpDisconnect" class="btn" style="display:none">Desconectar</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="field-label">Spotify Client ID (32 caracteres)</span>
+            <input id="spClientId" type="text" style="width:260px" placeholder="Ej: a1b2c3d4e5f6... (32 hex)" />
+          </div>
+          <div class="card-desc">
+            Redirect URI en Spotify Developer → Settings: <code style="color:var(--accent);user-select:text">http://127.0.0.1:8888/callback</code>
+            <button id="btnCopySpUri" class="btn" style="padding:2px 8px;font-size:11px;margin-left:4px">Copiar URI</button>
+            · <a href="#" id="lnkSpDev" style="color:var(--accent)">Abrir Dashboard</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="card-title">📅 Google Calendar</div>
+              <div id="calStatus" class="card-desc">Verificando...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: VOZ Y LUMI -->
+      <section id="tab-voz" class="tab-panel">
+        <div class="card">
+          <div class="card-title">Activación por voz</div>
+          <div class="row">
+            <span class="field-label">Activar diciendo "Lumi"</span>
+            <input id="chkWake" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Leer respuestas en voz alta</span>
+            <input id="chkRead" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Sensibilidad micrófono (<span id="sensVal">300</span>)</span>
+            <input id="rngSens" type="range" min="120" max="900" step="20" style="width:200px" />
+          </div>
+          <div>
+            <div class="card-desc" style="margin-bottom:4px">Nivel de micrófono en vivo:</div>
+            <div class="bar-track"><div id="micLiveFill" class="bar-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Voz de Lumi (TTS)</div>
+          <div class="row">
+            <span class="field-label">Motor de voz</span>
+            <select id="voiceProvider">
+              <option value="edge">Microsoft Edge Neural (Gratis)</option>
+              <option value="elevenlabs">ElevenLabs (Ultra natural)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="field-label">Voz Neural</span>
+            <select id="voiceNeural">
+              <option value="es-AR-ElenaNeural">Elena · Argentina (Femenina)</option>
+              <option value="es-AR-TomasNeural">Tomás · Argentina (Masculina)</option>
+              <option value="es-MX-DaliaNeural">Dalia · México (Femenina)</option>
+              <option value="es-MX-JorgeNeural">Jorge · México (Masculina)</option>
+              <option value="es-ES-ElviraNeural">Elvira · España (Femenina)</option>
+              <option value="es-ES-AlvaroNeural">Álvaro · España (Masculina)</option>
+              <option value="es-CO-SalomeNeural">Salomé · Colombia (Femenina)</option>
+              <option value="es-US-PalomaNeural">Paloma · Neutro (Femenina)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="field-label">Velocidad (<span id="velVal">+8%</span>)</span>
+            <input id="rngVel" type="range" min="-20" max="30" step="2" style="width:200px" />
+          </div>
+          <div class="row">
+            <span class="field-label">ElevenLabs API Key</span>
+            <input id="elKey" type="password" style="width:230px" placeholder="Opcional..." />
+          </div>
+          <div class="row">
+            <button id="btnTestVoice" class="btn btn-primary">🔊 Probar voz</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PESTAÑA -->
+      <section id="tab-pestana" class="tab-panel">
+        <div class="card">
+          <div class="card-title">Comportamiento de la Isla</div>
+          <div class="row">
+            <span class="field-label">Qué mostrar minimizada</span>
+            <select id="pillMode">
+              <option value="lumi_y_hora">Carita de Lumi + Hora</option>
+              <option value="solo_lumi">Solo carita de Lumi</option>
+              <option value="solo_hora">Solo la hora</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="field-label">Abrir al pasar el mouse encima</span>
+            <input id="chkHover" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Iniciar automáticamente con Windows</span>
+            <input id="chkAutostart" type="checkbox" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🔄 Actualizaciones (GitHub)</div>
+          <div class="row">
+            <span class="field-label">Buscar actualizaciones automáticamente al iniciar</span>
+            <input id="chkUpdates" type="checkbox" />
+          </div>
+          <div class="row">
+            <span id="updateStatus" class="card-desc">Versión instalada: v2.0.0</span>
+            <div style="display:flex;gap:8px">
+              <button id="btnCheckUpdate" class="btn">Buscar ahora</button>
+              <button id="btnOpenRepo" class="btn btn-primary">Ver en GitHub</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: PC -->
+      <section id="tab-pc" class="tab-panel">
+        <div class="card">
+          <div class="card-title">Estado de tu PC</div>
+          <div>
+            <div class="row"><span class="field-label">CPU</span><span id="cpuTxt" class="card-desc">0%</span></div>
+            <div class="bar-track"><div id="cpuBar" class="bar-fill"></div></div>
+          </div>
+          <div>
+            <div class="row"><span class="field-label">RAM</span><span id="ramTxt" class="card-desc">0%</span></div>
+            <div class="bar-track"><div id="ramBar" class="bar-fill"></div></div>
+          </div>
+          <div>
+            <div class="row"><span class="field-label">Volumen Windows</span><span id="volTxt" class="card-desc">0%</span></div>
+            <div class="bar-track"><div id="volBar" class="bar-fill"></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Historial reciente</div>
+          <div id="histList" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { LumiMascot, LUMI_COLORS, LUMI_OUTFITS } from "./mascot.js";
+    const { invoke } = window.__TAURI__.core;
+    const { listen } = window.__TAURI__.event;
+
+    const heroMascot = new LumiMascot(document.getElementById("heroMascot"), { size: 64, animated: true });
+    let cfg = await invoke("get_settings");
+    const outfitMascots = [];
+
+    // Tabs navigation
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+        if (btn.dataset.tab === "conexiones") refreshConnections();
+        if (btn.dataset.tab === "pc") refreshPcStats();
+      });
+    });
+
+    async function autoSave() {
+      await invoke("save_settings", { newSettings: cfg });
+    }
+
+    // Build color swatches
+    const swatchesEl = document.getElementById("colorSwatches");
+    Object.entries(LUMI_COLORS).forEach(([key, info]) => {
+      const el = document.createElement("button");
+      el.className = "swatch";
+      el.dataset.key = key;
+      el.innerHTML = `<span class="swatch-dot" style="background:${info.body}"></span>${info.name}`;
+      el.addEventListener("click", () => {
+        cfg.lumi_color = key;
+        renderSettings();
+        autoSave();
+      });
+      swatchesEl.appendChild(el);
+    });
+
+    // Build outfit cards with live mascot previews
+    const outfitGrid = document.getElementById("outfitGrid");
+    LUMI_OUTFITS.forEach(([key, label]) => {
+      const card = document.createElement("button");
+      card.className = "outfit-card";
+      card.dataset.key = key;
+      const cv = document.createElement("canvas");
+      const sp = document.createElement("span");
+      sp.textContent = label;
+      card.appendChild(cv);
+      card.appendChild(sp);
+      const m = new LumiMascot(cv, { size: 52, color: cfg.lumi_color, outfit: key, animated: false, interactive: false });
+      outfitMascots.push({ key, mascot: m, card });
+      card.addEventListener("click", () => {
+        cfg.lumi_traje = key;
+        renderSettings();
+        autoSave();
+      });
+      outfitGrid.appendChild(card);
+    });
+
+    function renderSettings() {
+      heroMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
+      swatchesEl.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.key === cfg.lumi_color));
+      outfitMascots.forEach(({ key, mascot, card }) => {
+        mascot.setAppearance(cfg.lumi_color, key);
+        card.classList.toggle("active", key === cfg.lumi_traje);
+      });
+
+      document.getElementById("aiProvider").value = cfg.ai_provider;
+      document.getElementById("aiModel").value = cfg.ai_model;
+      document.getElementById("aiApiKey").value = cfg.ai_api_key;
+      document.getElementById("ollamaUrl").value = cfg.ollama_url;
+      document.getElementById("spClientId").value = cfg.spotify_client_id || "";
+
+      document.getElementById("chkWake").checked = cfg.wake_word_activo;
+      document.getElementById("chkRead").checked = cfg.leer_respuestas;
+      document.getElementById("rngSens").value = cfg.sensibilidad_mic;
+      document.getElementById("sensVal").textContent = cfg.sensibilidad_mic;
+      document.getElementById("voiceProvider").value = cfg.proveedor_voz;
+      document.getElementById("voiceNeural").value = cfg.voz_neural;
+      document.getElementById("rngVel").value = cfg.velocidad_voz;
+      document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`;
+      document.getElementById("elKey").value = cfg.elevenlabs_api_key;
+
+      document.getElementById("pillMode").value = cfg.modo_pill;
+      document.getElementById("chkHover").checked = cfg.hover_para_abrir;
+      document.getElementById("chkAutostart").checked = cfg.iniciar_con_windows;
+      document.getElementById("chkUpdates").checked = cfg.check_updates_auto !== false;
+    }
+
+    // Bind instant auto-save inputs
+    const bind = (id, evName, fn) => document.getElementById(id).addEventListener(evName, (e) => { fn(e.target); autoSave(); });
+    bind("aiProvider", "change", (t) => {
+      cfg.ai_provider = t.value;
+      const defaults = { gemini: "gemini-3.5-flash-lite", groq: "llama-3.3-70b-versatile", openai: "gpt-4o-mini", ollama: "qwen2.5:1.5b" };
+      if (defaults[t.value]) {
+        cfg.ai_model = defaults[t.value];
+        document.getElementById("aiModel").value = cfg.ai_model;
+      }
+    });
+    bind("aiModel", "change", (t) => cfg.ai_model = t.value.trim());
+    bind("aiApiKey", "change", (t) => cfg.ai_api_key = t.value.trim());
+    bind("ollamaUrl", "change", (t) => cfg.ollama_url = t.value.trim());
+    bind("spClientId", "change", (t) => cfg.spotify_client_id = t.value.trim());
+
+    document.getElementById("lnkSpDev").addEventListener("click", (e) => {
+      e.preventDefault();
+      invoke("open_external_url", { url: "https://developer.spotify.com/dashboard" });
+    });
+    document.getElementById("btnCopySpUri").addEventListener("click", async () => {
+      await navigator.clipboard.writeText("http://127.0.0.1:8888/callback");
+      document.getElementById("btnCopySpUri").textContent = "✓ Copiado";
+      setTimeout(() => document.getElementById("btnCopySpUri").textContent = "Copiar URI", 1500);
+    });
+    document.getElementById("btnSpConnect").addEventListener("click", async () => {
+      const cid = document.getElementById("spClientId").value.trim();
+      const statusEl = document.getElementById("spStatus");
+      if (!cid) {
+        statusEl.textContent = "Pegá primero tu Client ID de Spotify Developer.";
+        return;
+      }
+      statusEl.textContent = "Abriendo Spotify en Chrome para autorizar...";
+      try {
+        const msg = await invoke("spotify_connect", { clientId: cid });
+        statusEl.textContent = msg;
+        refreshConnections();
+      } catch (err) {
+        statusEl.textContent = String(err);
+      }
+    });
+    document.getElementById("btnSpDisconnect").addEventListener("click", async () => {
+      await invoke("spotify_disconnect");
+      refreshConnections();
+    });
+    bind("chkWake", "change", (t) => cfg.wake_word_activo = t.checked);
+    bind("chkRead", "change", (t) => cfg.leer_respuestas = t.checked);
+    bind("rngSens", "input", (t) => { cfg.sensibilidad_mic = Number(t.value); document.getElementById("sensVal").textContent = t.value; });
+    bind("voiceProvider", "change", (t) => cfg.proveedor_voz = t.value);
+    bind("voiceNeural", "change", (t) => cfg.voz_neural = t.value);
+    bind("rngVel", "input", (t) => { cfg.velocidad_voz = Number(t.value); document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`; });
+    bind("elKey", "change", (t) => cfg.elevenlabs_api_key = t.value.trim());
+    bind("pillMode", "change", (t) => cfg.modo_pill = t.value);
+    bind("chkHover", "change", (t) => cfg.hover_para_abrir = t.checked);
+    bind("chkAutostart", "change", (t) => cfg.iniciar_con_windows = t.checked);
+    bind("chkUpdates", "change", (t) => cfg.check_updates_auto = t.checked);
+
+    let latestUpdateUrl = "https://github.com/Octa12416/lumi-assistant/releases";
+    function showUpdateInfo(info) {
+      document.getElementById("updateStatus").textContent = info.message;
+      latestUpdateUrl = info.release_url || latestUpdateUrl;
+      const banner = document.getElementById("btnUpdateBanner");
+      if (info.has_update) {
+        banner.style.display = "inline-block";
+        banner.textContent = `⬆️ Nueva versión ${info.latest_version}`;
+      }
+    }
+    document.getElementById("btnCheckUpdate").addEventListener("click", async () => {
+      document.getElementById("updateStatus").textContent = "Consultando GitHub...";
+      const info = await invoke("check_github_updates");
+      showUpdateInfo(info);
+    });
+    document.getElementById("btnOpenRepo").addEventListener("click", () => {
+      invoke("open_external_url", { url: latestUpdateUrl });
+    });
+    document.getElementById("btnUpdateBanner").addEventListener("click", () => {
+      invoke("open_external_url", { url: latestUpdateUrl });
+    });
+    await listen("update-available", (ev) => showUpdateInfo(ev.payload));
+
+    document.getElementById("btnTestVoice").addEventListener("click", () => invoke("test_tts_voice"));
+    document.getElementById("btnWaQr").addEventListener("click", async () => {
+      const box = document.getElementById("waQrBox");
+      const img = document.getElementById("waQrImg");
+      const msg = document.getElementById("waQrMsg");
+      box.style.display = "flex";
+      msg.textContent = "Generando QR...";
+      const res = await invoke("whatsapp_get_qr");
+      msg.textContent = res.message;
+      img.src = res.qr_data_url || "";
+      img.style.display = res.qr_data_url ? "block" : "none";
+      refreshConnections();
+    });
+    document.getElementById("btnWaTest").addEventListener("click", async () => {
+      const [, msg] = await invoke("whatsapp_send_test");
+      document.getElementById("waStatus").textContent = msg;
+    });
+
+    async function refreshConnections() {
+      const st = await invoke("get_connections_status");
+      document.getElementById("calStatus").innerHTML = st.calendar
+        ? `<span class="status-dot dot-ok"></span>Conectado (leyendo tus calendarios de Google)`
+        : `<span class="status-dot dot-off"></span>No conectado todavía`;
+      document.getElementById("waStatus").innerHTML = st.whatsapp_connected
+        ? `<span class="status-dot dot-ok"></span>Vinculado · Chat propio activo (texto + audios)`
+        : st.whatsapp_available
+          ? `<span class="status-dot dot-off"></span>Listo para vincular por QR`
+          : `<span class="status-dot dot-off"></span>gowa.exe no encontrado en whatsapp_data/`;
+      document.getElementById("btnSpDisconnect").style.display = st.spotify_account_connected ? "inline-block" : "none";
+      document.getElementById("spStatus").innerHTML = st.spotify_account_connected
+        ? `<span class="status-dot dot-ok"></span>Cuenta vinculada · Podés pedirle playlists, canciones y modos por voz`
+        : st.spotify_playing
+          ? `<span class="status-dot dot-ok"></span>Reproduciendo música (conectá tu cuenta para reproducir playlists directo)`
+          : `<span class="status-dot dot-off"></span>Sin vincular (pegá tu Client ID y tocá Conectar Spotify)`;
+    }
+
+    async function refreshPcStats() {
+      const st = await invoke("get_pc_stats");
+      document.getElementById("cpuTxt").textContent = `${Math.round(st.cpu_pct)}%`;
+      document.getElementById("cpuBar").style.width = `${Math.min(100, st.cpu_pct)}%`;
+      document.getElementById("ramTxt").textContent = `${Math.round(st.ram_pct)}%`;
+      document.getElementById("ramBar").style.width = `${Math.min(100, st.ram_pct)}%`;
+      document.getElementById("volTxt").textContent = `${st.volume_pct}%`;
+      document.getElementById("volBar").style.width = `${Math.min(100, st.volume_pct)}%`;
+
+      const hist = document.getElementById("histList");
+      hist.innerHTML = st.history.length === 0
+        ? `<div class="card-desc">Todavía no hablaste con Lumi en esta sesión.</div>`
+        : st.history.map((h) => `<div class="hist-item"><div class="hist-q">[${h.time}] ${h.prompt}</div><div class="hist-a">${h.reply}</div></div>`).join("");
+    }
+
+    await listen("settings-updated", (ev) => { cfg = ev.payload; renderSettings(); });
+    await listen("lumi-mood", (ev) => heroMascot.setMood(ev.payload));
+    await listen("hub-mic-rms", (ev) => {
+      document.getElementById("micLiveFill").style.width = `${Math.round((Number(ev.payload) || 0) * 100)}%`;
+    });
+
+    setInterval(() => {
+      if (document.getElementById("tab-pc").classList.contains("active")) refreshPcStats();
+    }, 2500);
+
+    renderSettings();
+    refreshConnections();
+  </script>
+</body>
+</html>

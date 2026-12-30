@@ -1,72 +1,80 @@
-# ✨ Lumi Assistant
+# 🟠 Lumi Assistant
 
-Asistente de escritorio **100% independiente y open source** con **Isla Dinámica a 60 FPS** para Windows, impulsado por **PySide6**, **IA multi-proveedor (Gemini, Groq, OpenAI, Ollama local)** y **ElevenLabs / Edge Neural TTS**.
+**Lumi** es un asistente virtual open-source para Windows estilo **Dynamic Island**, liviano, rápido y con una mascota animada a 60 FPS que vive en la parte superior de tu pantalla.
 
-## Características principales
+![License](https://img.shields.io/badge/license-MIT-orange)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
+![Version](https://img.shields.io/badge/version-2.0.0-brightgreen)
 
-- **Cerebro IA independiente (sin depender de tener otra app abierta):**
-  - Compatible con **Google Gemini** (gratis, 1-2 s), **Groq / Llama 3.3** (gratis, <1 s), **OpenAI**, **Ollama local (100% offline)** y **Antigravity CLI** opcional.
-  - Memoria conversacional de los últimos turnos para entender contexto, sinónimos y referencias naturales.
-- **Lanzador universal de programas y juegos en Windows (verificado):**
-  - Escanea automáticamente el Menú Inicio, Escritorio y todas las apps/juegos instalados (`Get-StartApps`: Chrome, Spotify, Discord, Steam, Epic Games, GeForce NOW, Fortnite, VS Code, etc.).
-  - **Sin respuestas falsas:** verifica el resultado real de cada acción antes de responder; si un programa o juego no existe en la PC, lo informa con honestidad.
-- **Mascota animada "Lumi" (forma de malvavisco, sin boca, 100% expresiva por ojos):**
-  - Parpadea, inclina la cabeza al escucharte, mira hacia el cuadro de texto mientras escribís, hace cara pensativa con burbujitas, baila con notitas musicales cuando suena Spotify y salta/guiña el ojo al hacerle clic.
-- **Vestidor visual (🎨 Personalizar):**
-  - 6 colores (*Naranja Solar*, *Dorado Real*, *Rosa Sakura*, *Violeta Galaxia*, *Celeste Neón*, *Menta Fresca*) y 7 accesorios (*Clásico*, *Corona*, *Lentes de Sol*, *Auriculares*, *Mago*, *Moño*, *Astronauta*), con vista previa en vivo.
-- **Isla Dinámica discreta + globo de diálogo:**
-  - En reposo se mantiene diminuta y centrada arriba (*Lumi + hora*, *solo Lumi* o *solo hora*).
-  - Al hablarle por voz responde sin abrirse en grande para no tapar tu pantalla; pasás el mouse por arriba y se despliega el globo de diálogo con toda la conversación y links clickeables.
-- **Píldora de Spotify:**
-  - Muestra la **portada real del álbum**, título, artista y controles vectoriales naranjas (`|<`, `❚❚`, `>|`) solo cuando suena `Spotify.exe` (ignora navegadores/series).
-- **Voz rápida en memoria (ElevenLabs + Edge TTS) + `"Hey Lumi"` / `F8`:**
-  - Podés controlar cualquier configuración de Lumi con lenguaje natural y configurar inicio automático con Windows.
-- **Integraciones:** Google Calendar (multi-calendario), Spotify, WhatsApp (opcional con GOWA local), Notion, Vercel, GitHub y Supabase.
+---
 
-## Instalación
+## ✨ Características principales
 
-Requiere **Python 3.10+** en Windows.
+- **Mascota animada "Lumi" a 60 FPS:** diseño malvavisco sin boca (expresión 100% por ojos), 6 paletas de color y **trajes vectoriales**, incluyendo modo **🎉 Temático automático** que cambia según la festividad del año (🎅 gorro navideño en diciembre, 🎃 sombrero de bruja en Halloween, 💘 corazón en San Valentín, 🌸 flor en primavera).
+- **Isla Dinámica superior:** píldora discreta y centrada que se despliega con animaciones fluidas al pasar el mouse. Si desactivás la lectura en voz alta, se abre automáticamente para que puedas leer cada respuesta.
+- **Voz natural + `"Lumi"` + `F8`:**
+  - Activación por voz diciendo **"Lumi"** o manteniendo presionada la tecla `F8`.
+  - Indicador visual en vivo en la pestaña con punto parpadeante y barras de micrófono.
+  - Voces neuronales gratuitas de **Microsoft Edge** (Argentina, México, España, Colombia y más) + soporte opcional para **ElevenLabs**.
+- **Cerebro IA a elección:** conectá **Google Gemini** (`gemini-3.5-flash-lite`, gratis), **Groq** (`llama-3.3-70b-versatile`, gratis), **OpenAI** u **Ollama local** (100% offline).
+- **Control real de Windows:**
+  - Abrir y cerrar cualquier programa o juego instalado (Chrome, Steam, Epic, GeForce NOW, apps de Store, etc.).
+  - Instalar y desinstalar programas automáticamente (`winget` y Microsoft Store).
+  - Control exacto de volumen (0–100% y silencio), carpetas, pestañas, ventanas y pantalla.
+  - Reproducción directa de videos en **YouTube** en Google Chrome.
+- **Spotify integrado:**
+  - Píldora flotante con portada real del álbum y controles (anterior, pausa/play, siguiente) que aparece solo cuando suena Spotify.
+  - Conexión OAuth con tu cuenta de Spotify para reproducir tus playlists, canciones y cambiar el modo (aleatorio / repetir) por voz.
+- **WhatsApp (opcional):** puente local por QR para mandar mensajes o notas de voz desde tu propio chat de WhatsApp y controlar la PC desde el teléfono.
+- **Actualizador automático:** consulta GitHub para avisarte si hay una versión más nueva disponible.
 
+---
+
+## 🚀 Instalación y compilación
+
+### Requisitos
+- **Windows 10 / 11** (WebView2 ya viene preinstalado en Windows 11).
+- [Rust](https://rustup.rs/) (`stable-x86_64-pc-windows-gnu` o `msvc`).
+
+### Compilar desde el código fuente
 ```bash
 git clone https://github.com/Octa12416/lumi-assistant.git
 cd lumi-assistant
-pip install -r requirements.txt
+cargo build --release
 ```
 
-## Uso
+Al terminar, el ejecutable queda en `target/release/lumi.exe` (junto a `WebView2Loader.dll` si compilás con `gnu`). Ejecutalo y Lumi aparecerá arriba de tu pantalla y en la bandeja del sistema.
 
-Hacé doble clic en `iniciar_lumi.bat` o ejecutá:
+---
 
-```bash
-pythonw lumi.pyw
-```
+## ⚙️ Configuración inicial (1 minuto)
 
-1. Abrí **⚙️ Config** (desde la pestañita arriba o clic derecho en el ícono de **Lumi** en la bandeja del sistema).
-2. En **🔌 Conexiones → 🧠 Cerebro IA**, elegí **Google Gemini** o **Groq** (ambos tienen plan gratuito) y pegá tu API Key, o elegí **Ollama** para usarlo 100% offline.
-3. Mantené **F8** (o decí *"Hey Lumi"*) y pedile lo que quieras: abrir juegos/programas, buscar en Chrome/YouTube, controlar Spotify, consultar tus calendarios o cambiar la apariencia de Lumi.
+Hacé clic derecho en el ícono de **Lumi** en la bandeja del sistema (o tocá ⚙️ en la isla) para abrir el Hub:
 
-## Estructura del proyecto
+1. **Cerebro IA (`🔌 Conexiones → 🧠 Cerebro IA`):**
+   - **Google Gemini (recomendado, gratis):** sacá tu API Key en [Google AI Studio](https://aistudio.google.com/apikey) y pegala en Lumi.
+   - **Groq (gratis y súper rápido):** sacá tu API Key en [Groq Console](https://console.groq.com/keys).
+   - **Ollama Local (offline):** instalá [Ollama](https://ollama.com) y elegí tu modelo local.
+2. **Spotify (`🔌 Conexiones → 🎵 Spotify`, opcional):**
+   - Creá una app en [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) con Redirect URI `http://127.0.0.1:8888/callback` y Web API habilitado.
+   - Copiá el **Client ID** (32 caracteres), pegalo en Lumi y tocá **Conectar Spotify**.
+3. **Personalizar (`🎨 Personalizar`):**
+   - Elegí el color y el traje de Lumi (probá **🎉 Temático** para que cambie solo según la época del año).
 
-```text
-lumi-assistant/
-├── lumi.pyw                # Punto de entrada principal (sin consola)
-├── iniciar_lumi.bat        # Lanzador rápido para Windows
-├── requirements.txt        # Dependencias Python
-├── settings.example.json   # Plantilla de configuración
-└── lumi/
-    ├── agy_client.py       # Cerebro IA multi-proveedor (Gemini/Groq/OpenAI/Ollama/Antigravity)
-    ├── actions.py          # Ejecutor verificado de acciones (nunca miente si algo falla)
-    ├── app_launcher.py     # Escáner y lanzador universal de apps y juegos de Windows
-    ├── mascot.py           # Bichito Lumi malvavisco 60 FPS (ojos expresivos, trajes, colores)
-    ├── island_ui.py        # Isla dinámica superior + globo de diálogo + píldora Spotify
-    ├── hub_window.py       # Ventana unificada (pastilla grande, vestidor, conexiones, IA)
-    ├── voice.py            # ElevenLabs + Edge TTS en memoria + listener "Hey Lumi"
-    ├── spotify_tracker.py  # Detector exclusivo de Spotify.exe + portada de álbum + controles
-    ├── whatsapp_bridge.py  # Puente opcional local de WhatsApp por QR
-    ├── widgets.py          # Panel de conexiones, monitor PC y portapapeles
-    └── settings.py         # Persistencia JSON, inicio con Windows y catálogos
-```
+> Todos tus cambios se guardan automáticamente en `settings.json` (ignorado por Git para proteger tus claves).
 
-## Licencia
+---
 
-[MIT](LICENSE)
+## 💬 Ejemplos de cosas que le podés pedir
+
+- *"Lumi, abrí Chrome y reproducí en YouTube el último video de..."*
+- *"Lumi, poné el volumen en 40"* / *"muteá la compu"*
+- *"Lumi, cerrá Discord"* / *"instalame VLC"* / *"desinstalá..."*
+- *"Lumi, poné mi playlist de entrenamiento en aleatorio en Spotify"*
+- *"Lumi, ponete el traje temático"* / *"cambiá tu color a rosa"* / *"desactivá la lectura en voz alta"*
+
+---
+
+## 📄 Licencia
+
+Distribuido bajo licencia **MIT**. Consultá [LICENSE](LICENSE) para más información.

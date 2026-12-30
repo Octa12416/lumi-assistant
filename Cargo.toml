@@ -1,0 +1,47 @@
+[package]
+name = "lumi"
+version = "2.0.0"
+description = "Lumi Assistant — Standalone Rust + Tauri Dynamic Island AI desktop companion for Windows"
+authors = ["Octavio"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-ico", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
+regex = "1"
+once_cell = "1"
+base64 = "0.22"
+urlencoding = "2"
+sysinfo = "0.32"
+tiny_http = "0.12"
+cpal = "0.15"
+rodio = { version = "0.19", default-features = false, features = ["symphonia-mp3", "symphonia-wav"] }
+hound = "3.5"
+winreg = "0.52"
+sha2 = "0.10"
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Threading",
+    "Win32_System_Com",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Graphics_Gdi",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
