@@ -38,8 +38,9 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, ShowWindow,
-    SW_HIDE, SW_SHOWNOACTIVATE,
+    GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+    SetWindowPos, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    WS_CAPTION,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -576,10 +577,19 @@ fn is_foreground_fullscreen() -> bool {
             return false;
         }
         let mon = mi.rcMonitor;
-        win_rect.left <= mon.left
+        let work = mi.rcWork;
+        let covers_full_monitor = win_rect.left <= mon.left
             && win_rect.top <= mon.top
             && win_rect.right >= mon.right
-            && win_rect.bottom >= mon.bottom
+            && win_rect.bottom >= mon.bottom;
+        if !covers_full_monitor {
+            return false;
+        }
+        // Distinguish true fullscreen (games, F11/YouTube fullscreen) from normal maximized windows
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let has_caption = (style & WS_CAPTION.0) == WS_CAPTION.0;
+        let covers_taskbar = work.bottom < mon.bottom && win_rect.bottom >= mon.bottom;
+        !has_caption || covers_taskbar
     }
 }
 
@@ -627,15 +637,16 @@ fn spawn_background_services(
         });
     }
 
-    // 2. Spotify poller (every 2.5s) + Fullscreen auto-hide watcher (every 250ms)
-    // Peeks smoothly without stealing game focus whenever you talk to Lumi, then hides again 4s after finishing.
+    // 2. Spotify poller (every 2.5s) + Fullscreen z-order watcher (every 250ms)
+    // In true fullscreen games/videos, drops Lumi underneath (HWND_NOTOPMOST) instead of hiding it,
+    // and brings it temporarily on top (HWND_TOPMOST, no focus steal) when you speak to Lumi.
     {
         let app_fs = app.clone();
         let set_fs = settings.clone();
         let busy_fs = busy.clone();
         let sp_fs = speaking.clone();
         std::thread::spawn(move || {
-            let mut hidden_for_fs = false;
+            let mut underneath_fs = false;
             let mut grace_until: Option<std::time::Instant> = None;
             loop {
                 let hide_enabled = set_fs.lock().unwrap().ocultar_en_pantalla_completa;
@@ -647,22 +658,25 @@ fn spawn_background_services(
                     .map(|t| std::time::Instant::now() < t)
                     .unwrap_or(false);
 
-                let should_hide =
+                let should_go_under =
                     hide_enabled && is_foreground_fullscreen() && !is_active && !in_grace;
-                if should_hide != hidden_for_fs {
-                    hidden_for_fs = should_hide;
+                if should_go_under != underneath_fs {
+                    underneath_fs = should_go_under;
                     if let Some(win) = app_fs.get_webview_window("island") {
                         if let Ok(hwnd) = win.hwnd() {
                             unsafe {
-                                let _ = ShowWindow(
+                                let _ = SetWindowPos(
                                     windows::Win32::Foundation::HWND(hwnd.0),
-                                    if hidden_for_fs { SW_HIDE } else { SW_SHOWNOACTIVATE },
+                                    if underneath_fs { HWND_NOTOPMOST } else { HWND_TOPMOST },
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                                 );
                             }
-                        } else if hidden_for_fs {
-                            let _ = win.hide();
                         } else {
-                            let _ = win.show();
+                            let _ = win.set_always_on_top(!underneath_fs);
                         }
                     }
                 }
