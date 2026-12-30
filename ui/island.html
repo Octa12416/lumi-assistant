@@ -37,6 +37,12 @@
     </div>
   </div>
 
+  <div id="volumeHud" class="volume-hud">
+    <span id="volHudIcon" class="vol-hud-icon">🔊</span>
+    <div class="vol-hud-track"><div id="volHudFill" class="vol-hud-fill"></div></div>
+    <span id="volHudPct" class="vol-hud-pct">50%</span>
+  </div>
+
   <div id="pillExpanded" class="pill-expanded">
     <div class="exp-top">
       <div class="mascot-stage">
@@ -71,6 +77,10 @@
     const spotifyMini = document.getElementById("spotifyMini");
     const spCover = document.getElementById("spCover");
     const spTitle = document.getElementById("spTitle");
+    const volumeHud = document.getElementById("volumeHud");
+    const volHudIcon = document.getElementById("volHudIcon");
+    const volHudFill = document.getElementById("volHudFill");
+    const volHudPct = document.getElementById("volHudPct");
     const promptTag = document.getElementById("promptTag");
     const replyText = document.getElementById("replyText");
     const linksRow = document.getElementById("linksRow");
@@ -90,6 +100,8 @@
     let settings = await invoke("get_settings");
     let expanded = false;
     let hasSpotify = false;
+    let volumeHudVisible = false;
+    let volumeHudTimer = null;
     let lastSpotifyTrack = null;
     let currentMood = "idle";
     let hoverTimer = null;
@@ -104,6 +116,7 @@
 
     function applySettings(cfg) {
       settings = cfg;
+      document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
       miniMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
       bigMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
       const miniCanvas = document.getElementById("miniMascot");
@@ -169,8 +182,9 @@
         if (currentMood === "listening") baseW = 166;
         else if (currentMood === "speaking") baseW = 92;
         else if (currentMood === "thinking") baseW = 86;
-        const w = hasSpotify ? Math.max(276, baseW) : baseW;
-        const h = hasSpotify ? 78 : 44;
+        const showSubPill = hasSpotify || volumeHudVisible;
+        const w = hasSpotify ? Math.max(276, baseW) : volumeHudVisible ? Math.max(236, baseW) : baseW;
+        const h = showSubPill ? 82 : 44;
         invoke("resize_island", { width: w, height: h });
       }
     }
@@ -195,6 +209,8 @@
         invoke("resize_island", { width: 500, height: 252 });
         pillCollapsed.style.display = "none";
         spotifyMini.style.display = "none";
+        volumeHud.classList.remove("visible");
+        volumeHud.style.display = "none";
         pillExpanded.classList.add("visible");
         requestAnimationFrame(() => {
           requestAnimationFrame(() => pillExpanded.classList.add("open"));
@@ -246,6 +262,11 @@
     });
 
     chatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        chatInput.blur();
+        setExpanded(false);
+        return;
+      }
       if (e.key === "Enter" && chatInput.value.trim()) {
         const msg = chatInput.value.trim();
         chatInput.value = "";
@@ -321,6 +342,44 @@
     });
 
     await listen("trigger-voice", () => invoke("start_voice_input"));
+
+    await listen("toggle-spotlight", () => {
+      if (expanded && document.activeElement === chatInput) {
+        chatInput.blur();
+        setExpanded(false);
+      } else {
+        setExpanded(true);
+        setTimeout(() => {
+          chatInput.focus();
+          chatInput.select();
+        }, 70);
+      }
+    });
+
+    await listen("volume-hud", (ev) => {
+      if (settings.mostrar_hud_volumen === false || expanded) return;
+      const { volume_pct, muted } = ev.payload || {};
+      const pct = Math.max(0, Math.min(100, Number(volume_pct) || 0));
+      volHudIcon.textContent = muted || pct === 0 ? "🔇" : pct < 35 ? "🔈" : pct < 70 ? "🔉" : "🔊";
+      volHudFill.style.width = `${muted ? 0 : pct}%`;
+      volHudPct.textContent = muted ? "Mute" : `${pct}%`;
+      volumeHud.classList.toggle("muted", Boolean(muted));
+      spotifyMini.style.display = "none";
+      volumeHud.style.display = "flex";
+      volumeHud.classList.add("visible");
+      volumeHudVisible = true;
+      syncWindowSize();
+      clearTimeout(volumeHudTimer);
+      volumeHudTimer = setTimeout(() => {
+        volumeHudVisible = false;
+        volumeHud.classList.remove("visible");
+        volumeHud.style.display = "none";
+        if (!expanded && hasSpotify) {
+          spotifyMini.style.display = "flex";
+        }
+        syncWindowSize();
+      }, 2200);
+    });
 
     applySettings(settings);
   </script>

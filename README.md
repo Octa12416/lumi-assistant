@@ -15,9 +15,14 @@
 - 📦 **Instalar y desinstalar programas:** busca, descarga e instala o desinstala programas automáticamente usando `winget` y Microsoft Store.
 - 🔊 **Control total de Windows:** volumen exacto (0–100%), subir/bajar/silenciar audio, abrir carpetas (*Descargas, Documentos, Escritorio, Imágenes, Música, Videos*), cerrar pestañas o ventanas, mostrar el escritorio, apagar/prender el monitor o bloquear la PC.
 - ▶️ **Reproducir videos directo en YouTube:** cuando le pedís un video, busca el resultado real y lo reproduce directamente en Google Chrome (sin dejarte en la página de búsqueda).
-- 🎵 **Spotify integrado:**
+- 🎵 **Media universal de Windows + Spotify integrado:**
+  - Detecta automáticamente música y videos reproduciéndose en **cualquier app de Windows** (YouTube, Chrome, Edge, Spotify, Apple Music) mediante SMTC nativo, con controles en la isla.
   - Conectá tu cuenta de Spotify para reproducir tus playlists, canciones o artistas y cambiar el modo (*aleatorio / en orden / repetir*) por voz.
-  - Píldora flotante opcional con portada real del álbum y controles (anterior, pausa/play, siguiente) que aparece solo cuando suena Spotify y se puede activar o desactivar en Configuración.
+- 🪟 **Estilo Liquid Glass (Apple) + Integración nativa de Windows:**
+  - Tema **Liquid Glass** con desenfoque Acrylic real de Windows 11 (`DwmSetWindowAttribute`), bordes especulares y ventana de configuración sin bordes con controles estilo macOS (con opción para alternar al tema clásico).
+  - **HUD de volumen y silencio** estilo iPhone directamente en la Dynamic Island al cambiar el volumen de Windows.
+  - **Atajo rápido global `Alt + Espacio`** (estilo Spotlight) para abrir y escribirle a Lumi desde cualquier pantalla, además de `F8` y *"Lumi"*.
+  - **Separación superior configurable (0–80 px)** para acoplar la isla sin superponerse con barras superiores o docks estilo macOS (Windhawk, Seelen UI, MyDockFinder).
 - 🕹️ **Modo Pantalla Completa automático:** Lumi detecta automáticamente cuando estás jugando (GeForce NOW, juegos fullscreen) o viendo videos en pantalla completa y se oculta sola para no taparte la pantalla.
 - 🎙️ **Voz natural + `"Lumi"` + `F8`:**
   - Hablale diciendo **"Lumi"** o manteniendo presionada la tecla `F8`.

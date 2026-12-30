@@ -28,12 +28,13 @@
         "label": "hub",
         "title": "Lumi — Configuración y Conexiones",
         "url": "hub.html",
-        "width": 780,
-        "height": 680,
-        "minWidth": 560,
+        "width": 800,
+        "height": 690,
+        "minWidth": 580,
         "minHeight": 480,
         "resizable": true,
-        "decorations": true,
+        "decorations": false,
+        "transparent": true,
         "visible": false,
         "center": true
       }

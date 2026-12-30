@@ -6,6 +6,15 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="hub-body">
+  <div class="hub-titlebar" data-tauri-drag-region>
+    <div class="hub-traffic">
+      <button id="btnWinClose" class="traffic-btn traffic-close" title="Ocultar en bandeja"></button>
+      <button id="btnWinMin" class="traffic-btn traffic-min" title="Minimizar"></button>
+      <button id="btnWinMax" class="traffic-btn traffic-max" title="Maximizar / Restaurar"></button>
+    </div>
+    <div class="hub-titlebar-label" data-tauri-drag-region>Lumi — Configuración y Conexiones</div>
+    <div class="hub-titlebar-spacer"></div>
+  </div>
   <div class="hub-hero">
     <canvas id="heroMascot"></canvas>
     <div class="hub-hero-info">
@@ -27,6 +36,17 @@
     <main class="hub-content">
       <!-- TAB 1: PERSONALIZAR -->
       <section id="tab-personalizar" class="tab-panel active">
+        <div class="card">
+          <div class="card-title">✨ Estilo visual de Lumi</div>
+          <div class="row">
+            <span class="field-label">Tema de ventanas e Isla</span>
+            <select id="visualTheme">
+              <option value="liquid_glass">Liquid Glass (Estilo Apple / Vidrio)</option>
+              <option value="clasico">Clásico (Oscuro Naranja)</option>
+            </select>
+          </div>
+          <div class="card-desc">Liquid Glass activa desenfoque Acrylic real de Windows 11, bordes especulares y transparencias estilo iOS/macOS.</div>
+        </div>
         <div class="card">
           <div class="card-title">Color de Lumi</div>
           <div id="colorSwatches" class="swatches"></div>
@@ -189,8 +209,24 @@
             <input id="chkHover" type="checkbox" />
           </div>
           <div class="row">
-            <span class="field-label">Mostrar widget de música (Spotify)</span>
+            <span class="field-label">Mostrar widget de música en la Isla</span>
             <input id="chkMusicWidget" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Media universal de Windows (YouTube, Chrome, Spotify, etc.)</span>
+            <input id="chkUniversalMedia" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">HUD de volumen / silencio estilo iPhone en la Isla</span>
+            <input id="chkVolumeHud" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Atajo rápido global Alt + Espacio (estilo Spotlight)</span>
+            <input id="chkSpotlight" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Separación superior para barra/dock (<span id="topOffsetVal">6</span> px)</span>
+            <input id="rngTopOffset" type="range" min="0" max="80" step="2" style="width:180px" />
           </div>
           <div class="row">
             <span class="field-label">Ocultar en pantalla completa (juegos / videos)</span>
@@ -247,6 +283,11 @@
     import { LumiMascot, LUMI_COLORS, LUMI_OUTFITS } from "./mascot.js";
     const { invoke } = window.__TAURI__.core;
     const { listen } = window.__TAURI__.event;
+    const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+    document.getElementById("btnWinClose").addEventListener("click", () => invoke("hide_hub"));
+    document.getElementById("btnWinMin").addEventListener("click", () => appWindow.minimize());
+    document.getElementById("btnWinMax").addEventListener("click", () => appWindow.toggleMaximize());
 
     const heroMascot = new LumiMascot(document.getElementById("heroMascot"), { size: 64, animated: true });
     let cfg = await invoke("get_settings");
@@ -305,6 +346,8 @@
     });
 
     function renderSettings() {
+      document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
+      document.getElementById("visualTheme").value = cfg.estilo_visual || "liquid_glass";
       heroMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
       swatchesEl.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.key === cfg.lumi_color));
       outfitMascots.forEach(({ key, mascot, card }) => {
@@ -331,6 +374,12 @@
       document.getElementById("pillMode").value = cfg.modo_pill;
       document.getElementById("chkHover").checked = cfg.hover_para_abrir;
       document.getElementById("chkMusicWidget").checked = cfg.mostrar_widget_musica !== false;
+      document.getElementById("chkUniversalMedia").checked = cfg.media_universal_windows !== false;
+      document.getElementById("chkVolumeHud").checked = cfg.mostrar_hud_volumen !== false;
+      document.getElementById("chkSpotlight").checked = cfg.atajo_spotlight !== false;
+      const topOff = Number(cfg.offset_superior_px ?? 6);
+      document.getElementById("rngTopOffset").value = topOff;
+      document.getElementById("topOffsetVal").textContent = topOff;
       document.getElementById("chkHideFullscreen").checked = cfg.ocultar_en_pantalla_completa !== false;
       document.getElementById("chkAutostart").checked = cfg.iniciar_con_windows;
       document.getElementById("chkUpdates").checked = cfg.check_updates_auto !== false;
@@ -387,9 +436,20 @@
     bind("voiceNeural", "change", (t) => cfg.voz_neural = t.value);
     bind("rngVel", "input", (t) => { cfg.velocidad_voz = Number(t.value); document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`; });
     bind("elKey", "change", (t) => cfg.elevenlabs_api_key = t.value.trim());
+    bind("visualTheme", "change", (t) => {
+      cfg.estilo_visual = t.value;
+      document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
+    });
     bind("pillMode", "change", (t) => cfg.modo_pill = t.value);
     bind("chkHover", "change", (t) => cfg.hover_para_abrir = t.checked);
     bind("chkMusicWidget", "change", (t) => cfg.mostrar_widget_musica = t.checked);
+    bind("chkUniversalMedia", "change", (t) => cfg.media_universal_windows = t.checked);
+    bind("chkVolumeHud", "change", (t) => cfg.mostrar_hud_volumen = t.checked);
+    bind("chkSpotlight", "change", (t) => cfg.atajo_spotlight = t.checked);
+    bind("rngTopOffset", "input", (t) => {
+      cfg.offset_superior_px = Number(t.value);
+      document.getElementById("topOffsetVal").textContent = t.value;
+    });
     bind("chkHideFullscreen", "change", (t) => cfg.ocultar_en_pantalla_completa = t.checked);
     bind("chkAutostart", "change", (t) => cfg.iniciar_con_windows = t.checked);
     bind("chkUpdates", "change", (t) => cfg.check_updates_auto = t.checked);

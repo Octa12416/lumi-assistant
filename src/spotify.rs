@@ -4,6 +4,10 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use windows::core::PWSTR;
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+};
 use windows::Win32::Foundation::{BOOL, CloseHandle, HWND, LPARAM};
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -139,10 +143,65 @@ pub fn fetch_cover_data_url(artist: &str, title: &str) -> Option<String> {
     result
 }
 
-pub fn get_spotify_track(with_cover: bool) -> Option<SpotifyTrack> {
-    let (artist, title) = get_spotify_track_raw()?;
-    let full_text = format!("{title} — {artist}");
-    let combined = format!("{title} · {artist}");
+pub fn get_windows_media_raw() -> Option<(String, String)> {
+    let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+        .ok()?
+        .get()
+        .ok()?;
+    let session = manager.GetCurrentSession().ok()?;
+    let playback = session.GetPlaybackInfo().ok()?;
+    let status = playback.PlaybackStatus().ok()?;
+    if status != GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing {
+        return None;
+    }
+    let props = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+    let raw_title = props.Title().ok()?.to_string();
+    let title = raw_title
+        .trim()
+        .trim_end_matches(" - YouTube")
+        .trim_end_matches(" - YouTube Music")
+        .trim()
+        .to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let mut artist = props
+        .Artist()
+        .ok()
+        .map(|s| s.to_string().trim().to_string())
+        .unwrap_or_default();
+    if artist.is_empty() {
+        if let Ok(app_id) = session.SourceAppUserModelId() {
+            let low = app_id.to_string().to_lowercase();
+            artist = if low.contains("spotify") {
+                "Spotify".into()
+            } else if low.contains("chrome") {
+                "Chrome".into()
+            } else if low.contains("msedge") || low.contains("edge") {
+                "Edge".into()
+            } else if low.contains("firefox") {
+                "Firefox".into()
+            } else if low.contains("apple") || low.contains("music") {
+                "Apple Music".into()
+            } else {
+                "Media".into()
+            };
+        }
+    }
+    Some((artist, title))
+}
+
+fn build_track(artist: String, title: String, with_cover: bool) -> SpotifyTrack {
+    let full_text = if artist.is_empty() {
+        title.clone()
+    } else {
+        format!("{title} — {artist}")
+    };
+    let combined = if artist.is_empty() {
+        title.clone()
+    } else {
+        format!("{title} · {artist}")
+    };
     let short_text = if combined.chars().count() > 29 {
         let s: String = combined.chars().take(28).collect();
         format!("{s}…")
@@ -154,13 +213,27 @@ pub fn get_spotify_track(with_cover: bool) -> Option<SpotifyTrack> {
     } else {
         None
     };
-    Some(SpotifyTrack {
+    SpotifyTrack {
         artist,
         title,
         short_text,
         full_text,
         cover_data_url,
-    })
+    }
+}
+
+pub fn get_spotify_track(with_cover: bool) -> Option<SpotifyTrack> {
+    let (artist, title) = get_spotify_track_raw()?;
+    Some(build_track(artist, title, with_cover))
+}
+
+pub fn get_active_media_track(with_cover: bool, use_universal_smtc: bool) -> Option<SpotifyTrack> {
+    if use_universal_smtc {
+        if let Some((artist, title)) = get_windows_media_raw() {
+            return Some(build_track(artist, title, with_cover));
+        }
+    }
+    get_spotify_track(with_cover)
 }
 
 fn press_media_key(vk: u8) {

@@ -55,6 +55,8 @@ fn default_ai_provider() -> String { "gemini".into() }
 fn default_ai_model() -> String { "gemini-3.5-flash-lite".into() }
 fn default_ollama_url() -> String { "http://127.0.0.1:11434".into() }
 fn default_agy_path() -> String { "agy".into() }
+fn default_estilo_visual() -> String { "liquid_glass".into() }
+fn default_offset_superior_px() -> i32 { 6 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LumiSettings {
@@ -105,6 +107,16 @@ pub struct LumiSettings {
     pub ocultar_en_pantalla_completa: bool,
     #[serde(default = "default_true")]
     pub mostrar_widget_musica: bool,
+    #[serde(default = "default_estilo_visual")]
+    pub estilo_visual: String,
+    #[serde(default = "default_offset_superior_px")]
+    pub offset_superior_px: i32,
+    #[serde(default = "default_true")]
+    pub atajo_spotlight: bool,
+    #[serde(default = "default_true")]
+    pub mostrar_hud_volumen: bool,
+    #[serde(default = "default_true")]
+    pub media_universal_windows: bool,
 
     #[serde(default = "default_ai_provider")]
     pub ai_provider: String,
@@ -156,6 +168,11 @@ impl Default for LumiSettings {
             check_updates_auto: true,
             ocultar_en_pantalla_completa: true,
             mostrar_widget_musica: true,
+            estilo_visual: default_estilo_visual(),
+            offset_superior_px: default_offset_superior_px(),
+            atajo_spotlight: true,
+            mostrar_hud_volumen: true,
+            media_universal_windows: true,
             ai_provider: default_ai_provider(),
             ai_api_key: String::new(),
             ai_model: default_ai_model(),

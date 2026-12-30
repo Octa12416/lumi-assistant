@@ -15,12 +15,12 @@ use ai::{ask_ai, extract_links, is_gcalendar_connected, record_memory_turn, refr
 use app_launcher::{open_in_chrome, refresh_apps_index};
 use chrono::Local;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use pc_control::get_volume;
+use pc_control::{get_volume, get_volume_state};
 use serde::Serialize;
 use settings::{apply_windows_autostart, LumiSettings};
 use spotify::{
-    get_spotify_track, is_spotify_account_connected, next_track, play_pause, prev_track,
-    start_spotify_oauth, SpotifyTrack,
+    get_active_media_track, get_spotify_track, is_spotify_account_connected, next_track, play_pause,
+    prev_track, start_spotify_oauth, SpotifyTrack,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,9 +34,13 @@ use voice::{
     rms_to_visual, speak, stop_speaking, transcribe_wav_google,
 };
 use whatsapp::WhatsAppBridge;
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{BOOL, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8, VK_MENU, VK_SPACE};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
     SetWindowPos, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -83,6 +87,12 @@ struct QrResponse {
     qr_data_url: Option<String>,
     message: String,
     connected: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct VolumeHudPayload {
+    volume_pct: i32,
+    muted: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -175,7 +185,42 @@ fn emit_mood(app: &AppHandle, mood: &str) {
     let _ = app.emit("lumi-mood", mood);
 }
 
-fn center_island_window(app: &AppHandle, logical_w: f64, logical_h: f64) {
+fn apply_hub_liquid_glass(app: &AppHandle, enable_glass: bool) {
+    if let Some(hub) = app.get_webview_window("hub") {
+        if let Ok(hwnd_raw) = hub.hwnd() {
+            let hwnd = windows::Win32::Foundation::HWND(hwnd_raw.0);
+            unsafe {
+                let dark = BOOL(1);
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE,
+                    &dark as *const _ as *const _,
+                    std::mem::size_of::<BOOL>() as u32,
+                );
+                let corner = DWMWCP_ROUND;
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE,
+                    &corner as *const _ as *const _,
+                    std::mem::size_of_val(&corner) as u32,
+                );
+                let backdrop = if enable_glass {
+                    DWMSBT_TRANSIENTWINDOW
+                } else {
+                    DWMSBT_NONE
+                };
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    &backdrop as *const _ as *const _,
+                    std::mem::size_of_val(&backdrop) as u32,
+                );
+            }
+        }
+    }
+}
+
+fn center_island_window(app: &AppHandle, logical_w: f64, logical_h: f64, top_offset_px: i32) {
     if let Some(win) = app.get_webview_window("island") {
         if let Ok(Some(monitor)) = win.primary_monitor() {
             let scale = monitor.scale_factor();
@@ -184,7 +229,8 @@ fn center_island_window(app: &AppHandle, logical_w: f64, logical_h: f64) {
             let phys_w = (logical_w * scale).round() as u32;
             let phys_h = (logical_h * scale).round() as u32;
             let x = mon_pos.x + ((mon_size.width as i32 - phys_w as i32) / 2);
-            let y = mon_pos.y + (6.0 * scale).round() as i32;
+            let offset = top_offset_px.clamp(0, 120) as f64;
+            let y = mon_pos.y + (offset * scale).round() as i32;
             let _ = win.set_size(PhysicalSize::new(phys_w, phys_h));
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
@@ -307,9 +353,15 @@ fn get_settings(state: State<AppState>) -> LumiSettings {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, state: State<AppState>, new_settings: LumiSettings) -> Result<(), String> {
-    let old_autostart = state.settings.lock().unwrap().iniciar_con_windows;
+    let (old_autostart, old_theme) = {
+        let g = state.settings.lock().unwrap();
+        (g.iniciar_con_windows, g.estilo_visual.clone())
+    };
     if old_autostart != new_settings.iniciar_con_windows {
         apply_windows_autostart(new_settings.iniciar_con_windows);
+    }
+    if old_theme != new_settings.estilo_visual {
+        apply_hub_liquid_glass(&app, new_settings.estilo_visual != "clasico");
     }
     new_settings.save()?;
     *state.settings.lock().unwrap() = new_settings.clone();
@@ -400,8 +452,9 @@ fn spotify_action(cmd: String) {
 }
 
 #[tauri::command]
-fn resize_island(app: AppHandle, width: f64, height: f64) {
-    center_island_window(&app, width, height);
+fn resize_island(app: AppHandle, state: State<AppState>, width: f64, height: f64) {
+    let top_offset = state.settings.lock().unwrap().offset_superior_px;
+    center_island_window(&app, width, height, top_offset);
 }
 
 #[tauri::command]
@@ -686,10 +739,12 @@ fn spawn_background_services(
     }
     {
         let app_sp = app.clone();
+        let set_sp = settings.clone();
         std::thread::spawn(move || {
             let mut last_key = String::new();
             loop {
-                let track: Option<SpotifyTrack> = get_spotify_track(true);
+                let use_smtc = set_sp.lock().unwrap().media_universal_windows;
+                let track: Option<SpotifyTrack> = get_active_media_track(true, use_smtc);
                 let cur_key = track
                     .as_ref()
                     .map(|t| t.full_text.clone())
@@ -698,7 +753,63 @@ fn spawn_background_services(
                     last_key = cur_key;
                     let _ = app_sp.emit("spotify-update", &track);
                 }
-                std::thread::sleep(Duration::from_millis(2500));
+                std::thread::sleep(Duration::from_millis(2000));
+            }
+        });
+    }
+
+    // 2b. System Volume / Mute HUD watcher (emits on change for iPhone-style Dynamic Island HUD)
+    {
+        let app_vol = app.clone();
+        let set_vol = settings.clone();
+        std::thread::spawn(move || {
+            let mut last_state: Option<(i32, bool)> = get_volume_state();
+            loop {
+                std::thread::sleep(Duration::from_millis(180));
+                if !set_vol.lock().unwrap().mostrar_hud_volumen {
+                    continue;
+                }
+                if let Some(cur) = get_volume_state() {
+                    if last_state != Some(cur) {
+                        last_state = Some(cur);
+                        let _ = app_vol.emit(
+                            "volume-hud",
+                            &VolumeHudPayload {
+                                volume_pct: cur.0,
+                                muted: cur.1,
+                            },
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    // 2c. Global Spotlight-style hotkey (Alt + Space) to toggle & focus Dynamic Island input
+    {
+        let app_hot = app.clone();
+        let set_hot = settings.clone();
+        std::thread::spawn(move || {
+            let mut was_down = false;
+            loop {
+                let enabled = set_hot.lock().unwrap().atajo_spotlight;
+                if enabled {
+                    let alt_down = unsafe { (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0 };
+                    let space_down = unsafe { (GetAsyncKeyState(VK_SPACE.0 as i32) as u16 & 0x8000) != 0 };
+                    let combo = alt_down && space_down;
+                    if combo && !was_down {
+                        if let Some(win) = app_hot.get_webview_window("island") {
+                            let _ = win.set_always_on_top(true);
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                        let _ = app_hot.emit("toggle-spotlight", ());
+                    }
+                    was_down = combo;
+                } else {
+                    was_down = false;
+                }
+                std::thread::sleep(Duration::from_millis(35));
             }
         });
     }
@@ -928,8 +1039,13 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Center initial collapsed island pill
-            center_island_window(&handle, 120.0, 44.0);
+            // Center initial collapsed island pill & apply Liquid Glass DWM backdrop on Hub
+            let (init_offset, init_glass) = {
+                let g = settings_arc.lock().unwrap();
+                (g.offset_superior_px, g.estilo_visual != "clasico")
+            };
+            center_island_window(&handle, 120.0, 44.0, init_offset);
+            apply_hub_liquid_glass(&handle, init_glass);
 
             // Hide Hub window on close instead of exiting
             if let Some(hub) = app.get_webview_window("hub") {

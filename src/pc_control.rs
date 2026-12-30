@@ -112,6 +112,15 @@ pub fn get_volume() -> Option<i32> {
     }
 }
 
+pub fn get_volume_state() -> Option<(i32, bool)> {
+    let ep = get_volume_endpoint()?;
+    unsafe {
+        let scalar = ep.GetMasterVolumeLevelScalar().ok()?;
+        let muted = ep.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+        Some(((scalar * 100.0).round() as i32, muted))
+    }
+}
+
 pub fn set_volume(percent: i32) -> (bool, String) {
     let pct = percent.clamp(0, 100);
     let Some(ep) = get_volume_endpoint() else {
