@@ -205,10 +205,15 @@ impl LumiSettings {
 
     pub fn load() -> Self {
         let path = settings_path();
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(cfg) = serde_json::from_str::<LumiSettings>(&raw) {
-                return cfg;
+        if path.exists() {
+            if let Ok(raw) = fs::read_to_string(&path) {
+                let clean = raw.trim_start_matches('\u{feff}');
+                if let Ok(cfg) = serde_json::from_str::<LumiSettings>(clean) {
+                    return cfg;
+                }
             }
+            // Never overwrite an existing settings.json on parse error (protects API keys)
+            return Self::default();
         }
         let def = Self::default();
         let _ = def.save();
