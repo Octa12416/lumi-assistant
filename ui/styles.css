@@ -689,10 +689,10 @@ input[type="range"] {
   text-align: right;
 }
 
-/* --- CUSTOM MACOS-STYLE HUB TITLEBAR --- */
+/* --- CUSTOM WINDOWS-STYLE HUB TITLEBAR --- */
 .hub-titlebar {
   height: 36px;
-  padding: 0 14px;
+  padding: 0 8px 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -700,25 +700,6 @@ input[type="range"] {
   user-select: none;
   -webkit-app-region: drag;
 }
-.hub-traffic {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  -webkit-app-region: no-drag;
-}
-.traffic-btn {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.28);
-  cursor: pointer;
-  padding: 0;
-  transition: transform 0.14s ease, filter 0.14s ease;
-}
-.traffic-btn:hover { transform: scale(1.12); filter: brightness(1.15); }
-.traffic-close { background: #FF5F57; }
-.traffic-min   { background: #FEBC2E; }
-.traffic-max   { background: #28C840; }
 .hub-titlebar-label {
   font-size: 12px;
   font-weight: 600;
@@ -726,7 +707,35 @@ input[type="range"] {
   letter-spacing: 0.2px;
   pointer-events: none;
 }
-.hub-titlebar-spacer { width: 52px; }
+.hub-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+.win-ctrl-btn {
+  width: 34px;
+  height: 28px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  opacity: 0.82;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, opacity 0.14s ease, color 0.14s ease;
+}
+.win-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
+}
+.win-ctrl-close:hover {
+  background: #E81123;
+  color: #FFFFFF;
+  opacity: 1;
+}
 
 /* ==========================================================================
    APPLE LIQUID GLASS THEME (iOS / macOS Refractive Frosted Glass)

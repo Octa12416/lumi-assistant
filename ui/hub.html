@@ -7,13 +7,18 @@
 </head>
 <body class="hub-body">
   <div class="hub-titlebar" data-tauri-drag-region>
-    <div class="hub-traffic">
-      <button id="btnWinClose" class="traffic-btn traffic-close" title="Ocultar en bandeja"></button>
-      <button id="btnWinMin" class="traffic-btn traffic-min" title="Minimizar"></button>
-      <button id="btnWinMax" class="traffic-btn traffic-max" title="Maximizar / Restaurar"></button>
-    </div>
     <div class="hub-titlebar-label" data-tauri-drag-region>Lumi — Configuración y Conexiones</div>
-    <div class="hub-titlebar-spacer"></div>
+    <div class="hub-win-controls">
+      <button id="btnWinMin" class="win-ctrl-btn" title="Minimizar" aria-label="Minimizar">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1.2" rx="0.6" fill="currentColor"/></svg>
+      </button>
+      <button id="btnWinMax" class="win-ctrl-btn" title="Maximizar / Restaurar" aria-label="Maximizar">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button id="btnWinClose" class="win-ctrl-btn win-ctrl-close" title="Ocultar en bandeja" aria-label="Cerrar">
+        <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+      </button>
+    </div>
   </div>
   <div class="hub-hero">
     <canvas id="heroMascot"></canvas>
