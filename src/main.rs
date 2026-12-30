@@ -38,7 +38,8 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, ShowWindow,
+    SW_HIDE, SW_SHOWNOACTIVATE,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -626,26 +627,46 @@ fn spawn_background_services(
         });
     }
 
-    // 2. Spotify poller (every 2.5s) + Fullscreen auto-hide watcher (every 500ms)
+    // 2. Spotify poller (every 2.5s) + Fullscreen auto-hide watcher (every 250ms)
+    // Peeks smoothly without stealing game focus whenever you talk to Lumi, then hides again 4s after finishing.
     {
         let app_fs = app.clone();
         let set_fs = settings.clone();
+        let busy_fs = busy.clone();
+        let sp_fs = speaking.clone();
         std::thread::spawn(move || {
             let mut hidden_for_fs = false;
+            let mut grace_until: Option<std::time::Instant> = None;
             loop {
                 let hide_enabled = set_fs.lock().unwrap().ocultar_en_pantalla_completa;
-                let should_hide = hide_enabled && is_foreground_fullscreen();
+                let is_active = busy_fs.load(Ordering::SeqCst) || sp_fs.load(Ordering::SeqCst);
+                if is_active {
+                    grace_until = Some(std::time::Instant::now() + Duration::from_secs(4));
+                }
+                let in_grace = grace_until
+                    .map(|t| std::time::Instant::now() < t)
+                    .unwrap_or(false);
+
+                let should_hide =
+                    hide_enabled && is_foreground_fullscreen() && !is_active && !in_grace;
                 if should_hide != hidden_for_fs {
                     hidden_for_fs = should_hide;
                     if let Some(win) = app_fs.get_webview_window("island") {
-                        if hidden_for_fs {
+                        if let Ok(hwnd) = win.hwnd() {
+                            unsafe {
+                                let _ = ShowWindow(
+                                    windows::Win32::Foundation::HWND(hwnd.0),
+                                    if hidden_for_fs { SW_HIDE } else { SW_SHOWNOACTIVATE },
+                                );
+                            }
+                        } else if hidden_for_fs {
                             let _ = win.hide();
                         } else {
                             let _ = win.show();
                         }
                     }
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_millis(250));
             }
         });
     }
