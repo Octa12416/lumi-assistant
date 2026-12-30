@@ -167,7 +167,7 @@
           sideWave.style.display = (isListening || isSpeaking) ? "flex" : "none";
           sideWave.classList.toggle("speaking", isSpeaking);
           sideThinkDots.classList.toggle("visible", isThinking);
-          invoke("resize_island", { width: 208, height: 192, sideCard: true });
+          invoke("resize_island", { width: 236, height: 252, sideCard: true });
           invoke("set_island_visible", { visible: true });
         } else if (sideCard.classList.contains("visible")) {
           clearTimeout(sideHideTimer);
@@ -313,11 +313,9 @@
       }
     }
 
-    sideCard.addEventListener("click", () => setExpanded(true));
-
     document.body.addEventListener("mouseenter", () => {
       clearTimeout(leaveTimer);
-      if (!settings.hover_para_abrir || expanded) return;
+      if (!settings.hover_para_abrir || expanded || settings.ocultar_barra) return;
       hoverTimer = setTimeout(() => setExpanded(true), settings.hover_abrir_ms || 130);
     });
 
