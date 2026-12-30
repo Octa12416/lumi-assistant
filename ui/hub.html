@@ -202,6 +202,18 @@
         <div class="card">
           <div class="card-title">Comportamiento de la Isla</div>
           <div class="row">
+            <span class="field-label">Posición de la Isla</span>
+            <select id="islandPos">
+              <option value="top_center">Centro superior</option>
+              <option value="top_left">Costado superior izquierdo (abre hacia la derecha)</option>
+              <option value="top_right">Costado superior derecho (abre hacia la izquierda)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="field-label">Ocultar la barrita (mostrar a Lumi al costado solo al hablar)</span>
+            <input id="chkHideBar" type="checkbox" />
+          </div>
+          <div class="row">
             <span class="field-label">Qué mostrar minimizada</span>
             <select id="pillMode">
               <option value="lumi_y_hora">Carita de Lumi + Hora</option>
@@ -376,6 +388,8 @@
       document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`;
       document.getElementById("elKey").value = cfg.elevenlabs_api_key;
 
+      document.getElementById("islandPos").value = cfg.posicion_isla || "top_center";
+      document.getElementById("chkHideBar").checked = Boolean(cfg.ocultar_barra);
       document.getElementById("pillMode").value = cfg.modo_pill;
       document.getElementById("chkHover").checked = cfg.hover_para_abrir;
       document.getElementById("chkMusicWidget").checked = cfg.mostrar_widget_musica !== false;
@@ -445,6 +459,8 @@
       cfg.estilo_visual = t.value;
       document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
     });
+    bind("islandPos", "change", (t) => cfg.posicion_isla = t.value);
+    bind("chkHideBar", "change", (t) => cfg.ocultar_barra = t.checked);
     bind("pillMode", "change", (t) => cfg.modo_pill = t.value);
     bind("chkHover", "change", (t) => cfg.hover_para_abrir = t.checked);
     bind("chkMusicWidget", "change", (t) => cfg.mostrar_widget_musica = t.checked);

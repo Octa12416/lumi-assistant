@@ -43,6 +43,21 @@
     <span id="volHudPct" class="vol-hud-pct">50%</span>
   </div>
 
+  <div id="sideCard" class="side-card">
+    <canvas id="sideMascot"></canvas>
+    <div id="sideStatusRow" class="side-status-row">
+      <span id="sideRecDot" class="rec-dot"></span>
+      <span id="sideLabel" class="side-label">Escuchando...</span>
+    </div>
+    <div id="sideWave" class="mini-wave">
+      <div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div><div class="mini-wave-bar"></div>
+    </div>
+    <div id="sideThinkDots" class="think-dots">
+      <div class="think-dot"></div><div class="think-dot"></div><div class="think-dot"></div>
+    </div>
+    <div id="sidePreview" class="side-preview"></div>
+  </div>
+
   <div id="pillExpanded" class="pill-expanded">
     <div class="exp-top">
       <div class="mascot-stage">
@@ -96,6 +111,15 @@
 
     const miniMascot = new LumiMascot(document.getElementById("miniMascot"), { size: 24, animated: true });
     const bigMascot = new LumiMascot(document.getElementById("bigMascot"), { size: 84, animated: true });
+    const sideCard = document.getElementById("sideCard");
+    const sideMascot = new LumiMascot(document.getElementById("sideMascot"), { size: 86, animated: true });
+    const sideRecDot = document.getElementById("sideRecDot");
+    const sideLabel = document.getElementById("sideLabel");
+    const sideWave = document.getElementById("sideWave");
+    const sideWaveBars = Array.from(sideWave.querySelectorAll(".mini-wave-bar"));
+    const sideThinkDots = document.getElementById("sideThinkDots");
+    const sidePreview = document.getElementById("sidePreview");
+    let sideHideTimer = null;
 
     let settings = await invoke("get_settings");
     let expanded = false;
@@ -117,13 +141,60 @@
     function applySettings(cfg) {
       settings = cfg;
       document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
+      const pos = cfg.posicion_isla || "top_center";
+      document.body.classList.remove("pos-top_center", "pos-top_left", "pos-top_right");
+      document.body.classList.add(`pos-${pos}`);
+
       miniMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
       bigMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
-      const miniCanvas = document.getElementById("miniMascot");
+      sideMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
+
       const isListening = currentMood === "listening";
       const isThinking = currentMood === "thinking";
       const isSpeaking = currentMood === "speaking";
+      const isVoiceActive = isListening || isThinking || isSpeaking;
 
+      if (cfg.ocultar_barra && !expanded) {
+        pillCollapsed.style.display = "none";
+        spotifyMini.style.display = "none";
+        volumeHud.style.display = "none";
+        if (isVoiceActive) {
+          clearTimeout(sideHideTimer);
+          sideCard.classList.add("visible");
+          requestAnimationFrame(() => sideCard.classList.add("open"));
+          sideRecDot.style.display = isListening ? "inline-block" : "none";
+          sideLabel.textContent = isListening ? "Escuchando..." : isThinking ? "Pensando..." : "Hablando...";
+          sideWave.style.display = (isListening || isSpeaking) ? "flex" : "none";
+          sideWave.classList.toggle("speaking", isSpeaking);
+          sideThinkDots.classList.toggle("visible", isThinking);
+          invoke("resize_island", { width: 208, height: 192, sideCard: true });
+          invoke("set_island_visible", { visible: true });
+        } else if (sideCard.classList.contains("visible")) {
+          clearTimeout(sideHideTimer);
+          sideHideTimer = setTimeout(() => {
+            if (expanded || !settings.ocultar_barra) return;
+            sideCard.classList.remove("open");
+            setTimeout(() => {
+              if (expanded || !settings.ocultar_barra) return;
+              sideCard.classList.remove("visible");
+              invoke("set_island_visible", { visible: false });
+            }, 240);
+          }, 2600);
+        } else {
+          invoke("set_island_visible", { visible: false });
+        }
+        return;
+      }
+
+      // Normal bar mode (or expanded Spotlight)
+      clearTimeout(sideHideTimer);
+      sideCard.classList.remove("open", "visible");
+      invoke("set_island_visible", { visible: true });
+      if (!expanded) {
+        pillCollapsed.style.display = "flex";
+      }
+
+      const miniCanvas = document.getElementById("miniMascot");
       pillLiveStatus.classList.toggle("visible", isListening || isSpeaking);
       thinkDots.classList.toggle("visible", isThinking);
       recDot.style.display = isListening ? "inline-block" : "none";
@@ -206,7 +277,10 @@
       clearTimeout(collapseAnimTimer);
       expanded = flag;
       if (expanded) {
-        invoke("resize_island", { width: 500, height: 252 });
+        clearTimeout(sideHideTimer);
+        sideCard.classList.remove("open", "visible");
+        invoke("resize_island", { width: 500, height: 252, sideCard: false });
+        invoke("set_island_visible", { visible: true });
         pillCollapsed.style.display = "none";
         spotifyMini.style.display = "none";
         volumeHud.classList.remove("visible");
@@ -224,6 +298,10 @@
         collapseAnimTimer = setTimeout(() => {
           if (expanded) return;
           pillExpanded.classList.remove("visible");
+          if (settings.ocultar_barra) {
+            applySettings(settings);
+            return;
+          }
           pillCollapsed.style.display = "flex";
           spotifyMini.style.display = hasSpotify ? "flex" : "none";
           if (currentMood === "idle") {
@@ -234,6 +312,8 @@
         }, 240);
       }
     }
+
+    sideCard.addEventListener("click", () => setExpanded(true));
 
     document.body.addEventListener("mouseenter", () => {
       clearTimeout(leaveTimer);
@@ -290,7 +370,12 @@
       const displayMood = currentMood === "idle" && hasSpotify ? "music" : currentMood;
       miniMascot.setMood(displayMood);
       bigMascot.setMood(displayMood);
+      sideMascot.setMood(displayMood);
       applyMoodClasses(displayMood);
+      sideCard.classList.remove("mood-listening", "mood-thinking", "mood-speaking");
+      if (["listening", "thinking", "speaking"].includes(currentMood)) {
+        sideCard.classList.add(`mood-${currentMood}`);
+      }
       micBars.classList.toggle("active", currentMood === "listening");
       applySettings(settings);
     });
@@ -299,12 +384,16 @@
       const lvl = Number(ev.payload) || 0;
       miniMascot.setMicLevel(lvl);
       bigMascot.setMicLevel(lvl);
+      sideMascot.setMicLevel(lvl);
       const mults = [0.65, 1.0, 1.35, 1.0, 0.65];
       bars.forEach((b, i) => {
         b.style.height = `${Math.max(4, Math.min(16, Math.round(4 + lvl * 13 * mults[i])))}px`;
       });
       if (currentMood === "listening") {
         miniWaveBars.forEach((b, i) => {
+          b.style.height = `${Math.max(4, Math.min(16, Math.round(4 + lvl * 13 * mults[i])))}px`;
+        });
+        sideWaveBars.forEach((b, i) => {
           b.style.height = `${Math.max(4, Math.min(16, Math.round(4 + lvl * 13 * mults[i])))}px`;
         });
       }
@@ -316,6 +405,7 @@
       const { prompt, reply, links } = ev.payload;
       promptTag.textContent = `Vos: ${prompt}`;
       replyText.textContent = reply;
+      sidePreview.textContent = reply;
       linksRow.innerHTML = "";
       (links || []).forEach((lk) => {
         const chip = document.createElement("button");

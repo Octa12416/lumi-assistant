@@ -21,6 +21,8 @@
   "check_updates_auto": true,
   "ocultar_en_pantalla_completa": true,
   "mostrar_widget_musica": true,
+  "posicion_isla": "top_center",
+  "ocultar_barra": false,
   "ai_provider": "gemini",
   "ai_api_key": "",
   "ai_model": "gemini-3.5-flash-lite",

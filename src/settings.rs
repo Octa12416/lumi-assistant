@@ -57,6 +57,7 @@ fn default_ollama_url() -> String { "http://127.0.0.1:11434".into() }
 fn default_agy_path() -> String { "agy".into() }
 fn default_estilo_visual() -> String { "liquid_glass".into() }
 fn default_offset_superior_px() -> i32 { 6 }
+fn default_posicion_isla() -> String { "top_center".into() }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LumiSettings {
@@ -111,6 +112,10 @@ pub struct LumiSettings {
     pub estilo_visual: String,
     #[serde(default = "default_offset_superior_px")]
     pub offset_superior_px: i32,
+    #[serde(default = "default_posicion_isla")]
+    pub posicion_isla: String,
+    #[serde(default)]
+    pub ocultar_barra: bool,
     #[serde(default = "default_true")]
     pub atajo_spotlight: bool,
     #[serde(default = "default_true")]
@@ -170,6 +175,8 @@ impl Default for LumiSettings {
             mostrar_widget_musica: true,
             estilo_visual: default_estilo_visual(),
             offset_superior_px: default_offset_superior_px(),
+            posicion_isla: default_posicion_isla(),
+            ocultar_barra: false,
             atajo_spotlight: true,
             mostrar_hud_volumen: true,
             media_universal_windows: true,

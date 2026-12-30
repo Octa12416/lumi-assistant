@@ -44,8 +44,8 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORI
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8, VK_MENU, VK_SPACE};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-    SetWindowPos, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    WS_CAPTION,
+    SetWindowPos, ShowWindow, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_CAPTION,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -221,7 +221,14 @@ fn apply_hub_liquid_glass(app: &AppHandle, enable_glass: bool) {
     }
 }
 
-fn center_island_window(app: &AppHandle, logical_w: f64, logical_h: f64, top_offset_px: i32) {
+fn center_island_window(
+    app: &AppHandle,
+    logical_w: f64,
+    logical_h: f64,
+    top_offset_px: i32,
+    posicion: &str,
+    side_card: bool,
+) {
     if let Some(win) = app.get_webview_window("island") {
         if let Ok(Some(monitor)) = win.primary_monitor() {
             let scale = monitor.scale_factor();
@@ -229,9 +236,25 @@ fn center_island_window(app: &AppHandle, logical_w: f64, logical_h: f64, top_off
             let mon_pos = monitor.position();
             let phys_w = (logical_w * scale).round() as u32;
             let phys_h = (logical_h * scale).round() as u32;
-            let x = mon_pos.x + ((mon_size.width as i32 - phys_w as i32) / 2);
-            let offset = top_offset_px.clamp(0, 120) as f64;
-            let y = mon_pos.y + (offset * scale).round() as i32;
+            let margin_x = (14.0 * scale).round() as i32;
+            let (x, y) = if side_card {
+                let sy = mon_pos.y + ((mon_size.height as f64) * 0.24).round() as i32;
+                let sx = if posicion == "top_left" {
+                    mon_pos.x + margin_x
+                } else {
+                    mon_pos.x + mon_size.width as i32 - phys_w as i32 - margin_x
+                };
+                (sx, sy)
+            } else {
+                let offset = top_offset_px.clamp(0, 120) as f64;
+                let top_y = mon_pos.y + (offset * scale).round() as i32;
+                let pos_x = match posicion {
+                    "top_left" => mon_pos.x + margin_x,
+                    "top_right" => mon_pos.x + mon_size.width as i32 - phys_w as i32 - margin_x,
+                    _ => mon_pos.x + ((mon_size.width as i32 - phys_w as i32) / 2),
+                };
+                (pos_x, top_y)
+            };
             let _ = win.set_size(PhysicalSize::new(phys_w, phys_h));
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
@@ -453,9 +476,36 @@ fn spotify_action(cmd: String) {
 }
 
 #[tauri::command]
-fn resize_island(app: AppHandle, state: State<AppState>, width: f64, height: f64) {
-    let top_offset = state.settings.lock().unwrap().offset_superior_px;
-    center_island_window(&app, width, height, top_offset);
+fn resize_island(
+    app: AppHandle,
+    state: State<AppState>,
+    width: f64,
+    height: f64,
+    side_card: Option<bool>,
+) {
+    let (top_offset, pos) = {
+        let g = state.settings.lock().unwrap();
+        (g.offset_superior_px, g.posicion_isla.clone())
+    };
+    center_island_window(&app, width, height, top_offset, &pos, side_card.unwrap_or(false));
+}
+
+#[tauri::command]
+fn set_island_visible(app: AppHandle, visible: bool) {
+    if let Some(win) = app.get_webview_window("island") {
+        if let Ok(hwnd) = win.hwnd() {
+            unsafe {
+                let _ = ShowWindow(
+                    windows::Win32::Foundation::HWND(hwnd.0),
+                    if visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
+                );
+            }
+        } else if visible {
+            let _ = win.show();
+        } else {
+            let _ = win.hide();
+        }
+    }
 }
 
 #[tauri::command]
@@ -1040,13 +1090,23 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Center initial collapsed island pill & apply Liquid Glass DWM backdrop on Hub
-            let (init_offset, init_glass) = {
+            // Position initial collapsed island pill & apply Liquid Glass DWM backdrop on Hub
+            let (init_offset, init_glass, init_pos, init_hide_bar) = {
                 let g = settings_arc.lock().unwrap();
-                (g.offset_superior_px, g.estilo_visual != "clasico")
+                (
+                    g.offset_superior_px,
+                    g.estilo_visual != "clasico",
+                    g.posicion_isla.clone(),
+                    g.ocultar_barra,
+                )
             };
-            center_island_window(&handle, 120.0, 44.0, init_offset);
+            center_island_window(&handle, 120.0, 44.0, init_offset, &init_pos, false);
             apply_hub_liquid_glass(&handle, init_glass);
+            if init_hide_bar {
+                if let Some(win) = handle.get_webview_window("island") {
+                    let _ = win.hide();
+                }
+            }
 
             // Hide Hub window on close instead of exiting
             if let Some(hub) = app.get_webview_window("hub") {
@@ -1126,6 +1186,7 @@ fn main() {
             open_external_url,
             spotify_action,
             resize_island,
+            set_island_visible,
             set_mood_broadcast,
             get_pc_stats,
             get_connections_status,
