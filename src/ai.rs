@@ -1,7 +1,7 @@
 use crate::app_launcher::installed_apps_summary;
 use crate::pc_control::get_volume;
 use crate::settings::LumiSettings;
-use crate::spotify::get_spotify_track;
+use crate::spotify::{get_spotify_track, is_spotify_account_connected};
 use chrono::{Duration as ChronoDur, Local};
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -255,11 +255,14 @@ fn build_system_prompt(settings: &LumiSettings) -> String {
         .map(|v| format!("{v}%"))
         .unwrap_or_else(|| "desconocido".into());
     let apps_txt = installed_apps_summary(50);
+    let sp_conn = if is_spotify_account_connected(settings) { "conectado" } else { "NO conectado" };
+    let cal_conn = if is_gcalendar_connected() { "conectado" } else { "NO conectado" };
 
     format!(
         r#"Sos Lumi, un compañero virtual inteligente, cercano y natural que vive en el escritorio Windows del usuario.
 Fecha y hora actual: {now_str}
 Estado actual de Lumi: color={color}, traje={traje}, modo_pill={pill}, wake_word_activo={wake}, hover_para_abrir={hover}, leer_respuestas={leer}, proveedor_voz={pvoz}, voz_neural={vneu}, velocidad_voz={vel}
+Conexiones: Spotify={sp_conn} | Google Calendar={cal_conn}
 Volumen actual de Windows: {vol_str} | Spotify ahora: {spotify_str}
 Algunas apps y juegos instalados en esta PC: {apps_txt}
 
@@ -269,6 +272,7 @@ Eventos reales de TODOS los calendarios de Google del usuario (próximos 7 días
 REGLAS IMPORTANTES:
 - Respondé en español rioplatense natural (voseo), cálido y conciso (1 a 3 frases), entendiendo sinónimos, contexto y lunfardo.
 - Si te preguntan algo puntual del calendario (ej. "qué morfo hoy", "qué tengo de trabajo"), respondé SOLO eso puntual, no todo el día. Si piden todo el día/agenda, ahí sí listá todo.
+- Si el usuario te pide algo de una conexión que NO está conectada (ej. Spotify, WhatsApp o Google Calendar), NO inventes que lo hiciste: explicale claramente paso a paso cómo conectarla desde ⚙️ Config → 🔌 Conexiones (para Spotify: crear app en https://developer.spotify.com/dashboard con Redirect URI http://127.0.0.1:8888/callback, pegar el Client ID de 32 caracteres y tocar Conectar Spotify; para WhatsApp: ir a ⚙️ Config → 🔌 Conexiones → 💬 WhatsApp → Vincular QR y escanearlo desde Dispositivos vinculados; para Google Calendar: vincular la cuenta de Google Calendar).
 - SÍ tenés permiso total para abrir, cerrar, INSTALAR y DESINSTALAR cualquier programa o juego, cerrar pestañas/ventanas, controlar el volumen de Windows, abrir carpetas, ejecutar tareas de Windows con PowerShell y controlar Spotify cuando el usuario te lo pida. NUNCA digas "no puedo desinstalar", "no puedo instalar" ni "no puedo cerrar aplicaciones".
 - Solo ejecutá acciones que el usuario te haya pedido (nunca hagas cosas destructivas por tu cuenta).
 - NUNCA digas que hiciste una acción sin emitir la etiqueta [[ACTION:...]] correspondiente al final de tu respuesta.

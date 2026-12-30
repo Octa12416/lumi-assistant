@@ -251,11 +251,19 @@ impl WhatsAppBridge {
     }
 
     pub fn send_to_self(&self, text: &str) -> (bool, String) {
+        if !self.is_available() {
+            return (
+                false,
+                "Todavía no tengo configurado WhatsApp en esta PC. Para conectarlo, colocá gowa.exe dentro de la carpeta whatsapp_data, reiniciá Lumi y vinculalo desde ⚙️ Config → 🔌 Conexiones → 💬 WhatsApp → Vincular QR."
+                    .into(),
+            );
+        }
         let jid = self.refresh_my_jid();
         if jid.is_empty() {
             return (
                 false,
-                "WhatsApp no está vinculado todavía. Abrí ⚙️ Config → 🔌 Conexiones → 💬 WhatsApp.".into(),
+                "Todavía no tengo vinculado tu WhatsApp. Para conectarlo: abrí ⚙️ Config → 🔌 Conexiones → 💬 WhatsApp → 'Vincular QR', y escaneá el código desde WhatsApp en tu teléfono → Dispositivos vinculados."
+                    .into(),
             );
         }
         let body = if text.starts_with(REPLY_PREFIX) {

@@ -211,7 +211,7 @@ fn process_user_prompt(
     let cfg_snapshot = settings_arc.lock().unwrap().clone();
     let raw_reply = ask_ai(&clean_prompt, &cfg_snapshot);
 
-    let action_res = {
+    let mut action_res = {
         let mut cfg_guard = settings_arc.lock().unwrap();
         execute_ai_actions(&raw_reply, &mut cfg_guard)
     };
@@ -229,8 +229,16 @@ fn process_user_prompt(
         }
     }
 
+    let mut wa_errors = Vec::new();
     for msg in &action_res.whatsapp_messages {
-        let _ = whatsapp.send_to_self(msg);
+        let (ok, detail) = whatsapp.send_to_self(msg);
+        if !ok {
+            wa_errors.push(detail);
+        }
+    }
+    if !wa_errors.is_empty() {
+        action_res.clean_text = wa_errors.join(" ");
+        action_res.had_errors = true;
     }
 
     record_memory_turn(&clean_prompt, &action_res.clean_text);

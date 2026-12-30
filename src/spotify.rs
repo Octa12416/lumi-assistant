@@ -314,7 +314,10 @@ pub fn start_spotify_oauth(client_id: &str) -> Result<(String, String, i64), Str
 
 fn ensure_valid_token(settings: &mut LumiSettings) -> Result<String, String> {
     if !is_spotify_account_connected(settings) {
-        return Err("Spotify no está conectado a tu cuenta todavía. Abrí ⚙️ Config → 🔌 Conexiones → 🎵 Spotify → Conectar Spotify.".into());
+        return Err(
+            "Todavía no tengo tu cuenta de Spotify conectada. Para conectarla: abrí ⚙️ Config → 🔌 Conexiones → 🎵 Spotify, creá una app gratis en https://developer.spotify.com/dashboard con Redirect URI http://127.0.0.1:8888/callback, pegá tu Client ID de 32 caracteres y tocá 'Conectar Spotify'."
+                .into(),
+        );
     }
     if !settings.spotify_access_token.is_empty() && now_epoch_secs() < settings.spotify_token_expires_at {
         return Ok(settings.spotify_access_token.clone());
