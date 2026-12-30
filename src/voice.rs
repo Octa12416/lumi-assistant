@@ -415,9 +415,32 @@ pub fn extract_wake_command(text: &str, wake_words: &[String]) -> (bool, String)
         }
     }
 
-    let variants = ["lumi", "lumy", "lummi", "loomi", "bloomy", "lumis", "luni", "alumi"];
+    // Phonetic variants that Spanish offline STT (Vosk) produces when hearing "Lumi"
+    let two_word_splits = [("lu", "mi"), ("lo", "mi"), ("el", "lumi"), ("la", "lumi"), ("a", "lumi")];
+    if norm_words.len() >= 2 {
+        for i in 0..norm_words.len().min(4).saturating_sub(1) {
+            if two_word_splits.contains(&(norm_words[i], norm_words[i + 1])) {
+                let rest = orig_words[(i + 2).min(orig_words.len())..]
+                    .join(" ")
+                    .trim_matches(&[' ', ',', '.', ':', ';', '!', '?', '-'][..])
+                    .to_string();
+                return (true, rest);
+            }
+        }
+    }
+
+    let variants = [
+        "lumi", "lumy", "lummi", "loomi", "bloomy", "lumis", "luni", "alumi", "ilumi",
+        "lumen", "lume", "lomi", "mumi", "numi", "dumi", "rumi", "yumi", "gumi", "lumin",
+        "lunes", "luna", "loma", "plumi", "clumi", "glumi",
+    ];
     for (idx, tok) in norm_words.iter().take(4).enumerate() {
-        if variants.contains(tok) || (tok.len() >= 4 && similarity_ratio(tok, "lumi") >= 0.75) {
+        // "lunes"/"luna"/"loma" only trigger as wake word when at the start (word 0 or 1)
+        let is_common_es = matches!(*tok, "lunes" | "luna" | "loma");
+        if is_common_es && idx > 1 {
+            continue;
+        }
+        if variants.contains(tok) || (tok.len() >= 4 && similarity_ratio(tok, "lumi") >= 0.72) {
             let rest = orig_words[(idx + 1).min(orig_words.len())..]
                 .join(" ")
                 .trim_matches(&[' ', ',', '.', ':', ';', '!', '?', '-'][..])

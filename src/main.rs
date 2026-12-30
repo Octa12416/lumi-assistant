@@ -238,11 +238,12 @@ fn center_island_window(
             let phys_h = (logical_h * scale).round() as u32;
             let margin_x = (14.0 * scale).round() as i32;
             let (x, y) = if side_card {
-                let sy = mon_pos.y + ((mon_size.height as f64) * 0.24).round() as i32;
+                let corner_pad = (8.0 * scale).round() as i32;
+                let sy = mon_pos.y + corner_pad;
                 let sx = if posicion == "top_left" {
-                    mon_pos.x + margin_x
+                    mon_pos.x + corner_pad
                 } else {
-                    mon_pos.x + mon_size.width as i32 - phys_w as i32 - margin_x
+                    mon_pos.x + mon_size.width as i32 - phys_w as i32 - corner_pad
                 };
                 (sx, sy)
             } else {
