@@ -448,7 +448,39 @@ pub fn ask_ai(prompt: &str, settings: &LumiSettings) -> String {
 
     let res = match prov.as_str() {
         "gemini" if !api_key.is_empty() => {
-            call_gemini(prompt, &system_prompt, &api_key, &settings.ai_model)
+            let primary = if settings.ai_model.trim().is_empty() {
+                "gemini-3.5-flash-lite"
+            } else {
+                settings.ai_model.trim()
+            };
+            let fallbacks = [
+                primary,
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash",
+            ];
+            let mut last_err = String::new();
+            let mut ok_res: Option<String> = None;
+            for (i, m) in fallbacks.iter().enumerate() {
+                if i > 0 && *m == primary {
+                    continue;
+                }
+                match call_gemini(prompt, &system_prompt, &api_key, m) {
+                    Ok(t) => {
+                        ok_res = Some(t);
+                        break;
+                    }
+                    Err(e) => {
+                        let is_retryable = e.contains("429") || e.contains("404");
+                        last_err = e;
+                        if !is_retryable {
+                            break;
+                        }
+                    }
+                }
+            }
+            ok_res.ok_or(last_err)
         }
         "groq" if !api_key.is_empty() => call_openai_compat(
             prompt,

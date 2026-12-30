@@ -8,6 +8,7 @@ mod pc_control;
 mod settings;
 mod spotify;
 mod voice;
+mod vosk_stt;
 mod whatsapp;
 
 use actions::execute_ai_actions;

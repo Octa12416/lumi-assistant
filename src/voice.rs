@@ -338,60 +338,11 @@ pub fn transcribe_wav_google(wav_bytes: Vec<u8>, lang: &str) -> String {
     if wav_bytes.len() < 1200 {
         return String::new();
     }
-    let client = match reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(14))
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => return String::new(),
-    };
 
-    // 1. Prefer user's own Gemini API Key (from settings.json or GEMINI_API_KEY env) for native multimodal audio transcription
-    let cfg = LumiSettings::load();
-    let gemini_key = if cfg.ai_provider.eq_ignore_ascii_case("gemini") && !cfg.ai_api_key.trim().is_empty() {
-        cfg.ai_api_key.trim().to_string()
-    } else {
-        std::env::var("GEMINI_API_KEY").unwrap_or_default().trim().to_string()
-    };
-
-    if !gemini_key.is_empty() {
-        use base64::Engine;
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-        let model = if cfg.ai_model.trim().is_empty() {
-            "gemini-3.5-flash-lite"
-        } else {
-            cfg.ai_model.trim()
-        };
-        let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
-        );
-        let payload = serde_json::json!({
-            "contents": [{
-                "role": "user",
-                "parts": [
-                    {
-                        "text": format!(
-                            "Transcribí exactamente lo que dice la persona en este audio (idioma: {lang}). Devolvé SOLO el texto transcrito, sin comillas ni aclaraciones. Si solo hay ruido o silencio, devolvé una cadena vacía."
-                        )
-                    },
-                    {
-                        "inline_data": {
-                            "mime_type": "audio/wav",
-                            "data": b64
-                        }
-                    }
-                ]
-            }],
-            "generationConfig": { "temperature": 0.0, "maxOutputTokens": 120 }
-        });
-        if let Ok(resp) = client.post(&url).json(&payload).send() {
-            if resp.status().is_success() {
-                if let Ok(val) = resp.json::<serde_json::Value>() {
-                    if let Some(t) = val["candidates"][0]["content"]["parts"][0]["text"].as_str() {
-                        return t.trim().trim_matches('"').to_string();
-                    }
-                }
-            }
+    // 1. Primary: 100% local, offline, zero-quota Vosk Spanish STT (instant, never burns Gemini quota!)
+    if wav_bytes.len() > 44 && crate::vosk_stt::is_available() {
+        if let Some(txt) = crate::vosk_stt::transcribe_pcm_16k(&wav_bytes[44..]) {
+            return txt;
         }
     }
 
@@ -399,23 +350,28 @@ pub fn transcribe_wav_google(wav_bytes: Vec<u8>, lang: &str) -> String {
     if let Ok(stt_key) = std::env::var("GOOGLE_STT_KEY") {
         let k = stt_key.trim();
         if !k.is_empty() {
-            let g_url = format!(
-                "https://www.google.com/speech-api/v2/recognize?client=chromium&lang={}&key={}",
-                urlencoding::encode(lang),
-                urlencoding::encode(k)
-            );
-            if let Ok(resp) = client
-                .post(&g_url)
-                .header("Content-Type", "audio/l16; rate=16000;")
-                .body(wav_bytes)
-                .send()
+            if let Ok(client) = reqwest::blocking::Client::builder()
+                .timeout(Duration::from_secs(12))
+                .build()
             {
-                if let Ok(body) = resp.text() {
-                    for line in body.lines() {
-                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(line) {
-                            if let Some(t) = val["result"][0]["alternative"][0]["transcript"].as_str() {
-                                if !t.trim().is_empty() {
-                                    return t.trim().to_string();
+                let g_url = format!(
+                    "https://www.google.com/speech-api/v2/recognize?client=chromium&lang={}&key={}",
+                    urlencoding::encode(lang),
+                    urlencoding::encode(k)
+                );
+                if let Ok(resp) = client
+                    .post(&g_url)
+                    .header("Content-Type", "audio/l16; rate=16000;")
+                    .body(wav_bytes)
+                    .send()
+                {
+                    if let Ok(body) = resp.text() {
+                        for line in body.lines() {
+                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(line) {
+                                if let Some(t) = val["result"][0]["alternative"][0]["transcript"].as_str() {
+                                    if !t.trim().is_empty() {
+                                        return t.trim().to_string();
+                                    }
                                 }
                             }
                         }
