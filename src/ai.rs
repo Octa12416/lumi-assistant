@@ -294,7 +294,7 @@ ACCIONES REALES QUE PODÉS EMITIR AL FINAL DE TU RESPUESTA:
 - Enviar un mensaje/link/resumen al WhatsApp del usuario: [[ACTION:{{"type":"send_whatsapp","text":"..."}}]]
 - Abrir la ventana de Configuración de Lumi: [[ACTION:{{"type":"open_config"}}]]
 - Cambiar ajustes de Lumi: [[ACTION:{{"type":"set_config","changes":{{...}}}}]]
-  Campos válidos: wake_word_activo (bool), hover_para_abrir (bool), leer_respuestas (bool), iniciar_con_windows (bool), modo_pill (lumi_y_hora|solo_lumi|solo_hora), lumi_color (naranja|dorado|rosa|violeta|celeste|menta), lumi_traje (ninguno|tematico|navidad|halloween|corona|lentes|auriculares|gorro_mago|moño|astronauta), proveedor_voz (edge|elevenlabs), voz_neural, velocidad_voz (-20..30)."#,
+  Campos válidos: wake_word_activo (bool), hover_para_abrir (bool), leer_respuestas (bool), iniciar_con_windows (bool), ocultar_en_pantalla_completa (bool), mostrar_widget_musica (bool), modo_pill (lumi_y_hora|solo_lumi|solo_hora), lumi_color (naranja|dorado|rosa|violeta|celeste|menta), lumi_traje (ninguno|tematico|navidad|halloween|corona|lentes|auriculares|gorro_mago|moño|astronauta), proveedor_voz (edge|elevenlabs), voz_neural, velocidad_voz (-20..30)."#,
         color = settings.lumi_color,
         traje = settings.lumi_traje,
         pill = settings.modo_pill,

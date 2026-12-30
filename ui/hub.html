@@ -189,6 +189,14 @@
             <input id="chkHover" type="checkbox" />
           </div>
           <div class="row">
+            <span class="field-label">Mostrar widget de música (Spotify)</span>
+            <input id="chkMusicWidget" type="checkbox" />
+          </div>
+          <div class="row">
+            <span class="field-label">Ocultar en pantalla completa (juegos / videos)</span>
+            <input id="chkHideFullscreen" type="checkbox" />
+          </div>
+          <div class="row">
             <span class="field-label">Iniciar automáticamente con Windows</span>
             <input id="chkAutostart" type="checkbox" />
           </div>
@@ -322,6 +330,8 @@
 
       document.getElementById("pillMode").value = cfg.modo_pill;
       document.getElementById("chkHover").checked = cfg.hover_para_abrir;
+      document.getElementById("chkMusicWidget").checked = cfg.mostrar_widget_musica !== false;
+      document.getElementById("chkHideFullscreen").checked = cfg.ocultar_en_pantalla_completa !== false;
       document.getElementById("chkAutostart").checked = cfg.iniciar_con_windows;
       document.getElementById("chkUpdates").checked = cfg.check_updates_auto !== false;
     }
@@ -379,6 +389,8 @@
     bind("elKey", "change", (t) => cfg.elevenlabs_api_key = t.value.trim());
     bind("pillMode", "change", (t) => cfg.modo_pill = t.value);
     bind("chkHover", "change", (t) => cfg.hover_para_abrir = t.checked);
+    bind("chkMusicWidget", "change", (t) => cfg.mostrar_widget_musica = t.checked);
+    bind("chkHideFullscreen", "change", (t) => cfg.ocultar_en_pantalla_completa = t.checked);
     bind("chkAutostart", "change", (t) => cfg.iniciar_con_windows = t.checked);
     bind("chkUpdates", "change", (t) => cfg.check_updates_auto = t.checked);
 

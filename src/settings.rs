@@ -101,6 +101,10 @@ pub struct LumiSettings {
     pub iniciar_con_windows: bool,
     #[serde(default = "default_true")]
     pub check_updates_auto: bool,
+    #[serde(default = "default_true")]
+    pub ocultar_en_pantalla_completa: bool,
+    #[serde(default = "default_true")]
+    pub mostrar_widget_musica: bool,
 
     #[serde(default = "default_ai_provider")]
     pub ai_provider: String,
@@ -150,6 +154,8 @@ impl Default for LumiSettings {
             hover_cerrar_ms: default_hover_cerrar(),
             iniciar_con_windows: true,
             check_updates_auto: true,
+            ocultar_en_pantalla_completa: true,
+            mostrar_widget_musica: true,
             ai_provider: default_ai_provider(),
             ai_api_key: String::new(),
             ai_model: default_ai_model(),

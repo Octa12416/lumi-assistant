@@ -19,6 +19,8 @@
   "hover_cerrar_ms": 440,
   "iniciar_con_windows": true,
   "check_updates_auto": true,
+  "ocultar_en_pantalla_completa": true,
+  "mostrar_widget_musica": true,
   "ai_provider": "gemini",
   "ai_api_key": "",
   "ai_model": "gemini-3.5-flash-lite",

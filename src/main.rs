@@ -34,7 +34,12 @@ use voice::{
     rms_to_visual, speak, stop_speaking, transcribe_wav_google,
 };
 use whatsapp::WhatsAppBridge;
+use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+};
 
 #[derive(Debug, Clone, Serialize)]
 struct HistoryEntry {
@@ -526,6 +531,49 @@ fn fetch_el_voices(api_key: String) -> Result<Vec<(String, String)>, String> {
     fetch_elevenlabs_voices(&api_key)
 }
 
+fn is_foreground_fullscreen() -> bool {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() {
+            return false;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
+            return false;
+        }
+        // Ignore Windows desktop & taskbar shell classes
+        let mut cls_buf = [0u16; 128];
+        let cls_len = GetClassNameW(hwnd, &mut cls_buf);
+        if cls_len > 0 {
+            let cls = String::from_utf16_lossy(&cls_buf[..cls_len as usize]);
+            if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                return false;
+            }
+        }
+        let mut win_rect = RECT::default();
+        if GetWindowRect(hwnd, &mut win_rect).is_err() {
+            return false;
+        }
+        let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if hmon.is_invalid() {
+            return false;
+        }
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            return false;
+        }
+        let mon = mi.rcMonitor;
+        win_rect.left <= mon.left
+            && win_rect.top <= mon.top
+            && win_rect.right >= mon.right
+            && win_rect.bottom >= mon.bottom
+    }
+}
+
 fn spawn_background_services(
     app: AppHandle,
     settings: Arc<Mutex<LumiSettings>>,
@@ -570,7 +618,29 @@ fn spawn_background_services(
         });
     }
 
-    // 2. Spotify poller (every 2.5s)
+    // 2. Spotify poller (every 2.5s) + Fullscreen auto-hide watcher (every 500ms)
+    {
+        let app_fs = app.clone();
+        let set_fs = settings.clone();
+        std::thread::spawn(move || {
+            let mut hidden_for_fs = false;
+            loop {
+                let hide_enabled = set_fs.lock().unwrap().ocultar_en_pantalla_completa;
+                let should_hide = hide_enabled && is_foreground_fullscreen();
+                if should_hide != hidden_for_fs {
+                    hidden_for_fs = should_hide;
+                    if let Some(win) = app_fs.get_webview_window("island") {
+                        if hidden_for_fs {
+                            let _ = win.hide();
+                        } else {
+                            let _ = win.show();
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
+    }
     {
         let app_sp = app.clone();
         std::thread::spawn(move || {

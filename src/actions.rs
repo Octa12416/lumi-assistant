@@ -173,6 +173,14 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
                         apply_windows_autostart(v);
                         settings_changed = true;
                     }
+                    if let Some(v) = ch.get("ocultar_en_pantalla_completa").and_then(|v| v.as_bool()) {
+                        settings.ocultar_en_pantalla_completa = v;
+                        settings_changed = true;
+                    }
+                    if let Some(v) = ch.get("mostrar_widget_musica").and_then(|v| v.as_bool()) {
+                        settings.mostrar_widget_musica = v;
+                        settings_changed = true;
+                    }
                     if let Some(v) = ch.get("modo_pill").and_then(|v| v.as_str()) {
                         if matches!(v, "lumi_y_hora" | "solo_lumi" | "solo_hora") {
                             settings.modo_pill = v.to_string();

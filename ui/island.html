@@ -90,6 +90,7 @@
     let settings = await invoke("get_settings");
     let expanded = false;
     let hasSpotify = false;
+    let lastSpotifyTrack = null;
     let currentMood = "idle";
     let hoverTimer = null;
     let leaveTimer = null;
@@ -129,7 +130,35 @@
         miniCanvas.style.display = "block";
         pillClock.style.display = "inline";
       }
+      renderSpotifyWidget(lastSpotifyTrack);
       syncWindowSize();
+    }
+
+    function renderSpotifyWidget(tr) {
+      lastSpotifyTrack = tr;
+      const allowMusic = settings.mostrar_widget_musica !== false;
+      if (tr && allowMusic) {
+        hasSpotify = true;
+        spTitle.textContent = tr.short_text;
+        spCover.src = tr.cover_data_url || "";
+        spCover.style.display = tr.cover_data_url ? "block" : "none";
+        if (!expanded) {
+          spotifyMini.classList.add("visible");
+          spotifyMini.style.display = "flex";
+        }
+        if (currentMood === "idle") {
+          miniMascot.setMood("music");
+          bigMascot.setMood("music");
+        }
+      } else {
+        hasSpotify = false;
+        spotifyMini.classList.remove("visible");
+        spotifyMini.style.display = "none";
+        if (currentMood === "idle") {
+          miniMascot.setMood("idle");
+          bigMascot.setMood("idle");
+        }
+      }
     }
 
     function syncWindowSize() {
@@ -287,29 +316,7 @@
     });
 
     await listen("spotify-update", (ev) => {
-      const tr = ev.payload;
-      if (tr) {
-        hasSpotify = true;
-        spTitle.textContent = tr.short_text;
-        spCover.src = tr.cover_data_url || "";
-        spCover.style.display = tr.cover_data_url ? "block" : "none";
-        if (!expanded) {
-          spotifyMini.classList.add("visible");
-          spotifyMini.style.display = "flex";
-        }
-        if (currentMood === "idle") {
-          miniMascot.setMood("music");
-          bigMascot.setMood("music");
-        }
-      } else {
-        hasSpotify = false;
-        spotifyMini.classList.remove("visible");
-        spotifyMini.style.display = "none";
-        if (currentMood === "idle") {
-          miniMascot.setMood("idle");
-          bigMascot.setMood("idle");
-        }
-      }
+      renderSpotifyWidget(ev.payload);
       syncWindowSize();
     });
 
