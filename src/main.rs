@@ -32,7 +32,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent};
 use voice::{
     encode_wav_16k, extract_wake_command, fetch_elevenlabs_voices, record_vad_phrase, record_while,
-    rms_to_visual, speak, stop_speaking, transcribe_wav_google,
+    rms_to_visual, speak, stop_speaking, transcribe_wake_local, transcribe_wav_google,
 };
 use whatsapp::WhatsAppBridge;
 use windows::Win32::Foundation::{BOOL, RECT};
@@ -1020,7 +1020,8 @@ fn spawn_background_services(
                     let maybe_clip = clip_ready.lock().unwrap().take();
                     if let Some(samples) = maybe_clip {
                         let wav = encode_wav_16k(&samples, sr);
-                        let txt = transcribe_wav_google(wav, &cfg_now.idioma_stt);
+                        // Stage 1: 100% local Vosk wake-word check (0 API calls!)
+                        let txt = transcribe_wake_local(&wav);
                         if !txt.is_empty() {
                             let cfg_check = set_wk.lock().unwrap().clone();
                             if cfg_check.wake_word_activo && !busy_wk.load(Ordering::SeqCst) {
@@ -1028,8 +1029,18 @@ fn spawn_background_services(
                                 if matched {
                                     drop(stream);
                                     if !cmd.is_empty() {
+                                        // Stage 2: Re-transcribe the exact command audio with high-accuracy Gemini STT!
+                                        busy_wk.store(true, Ordering::SeqCst);
+                                        emit_mood(&app_wk, "thinking");
+                                        let accurate_full = transcribe_wav_google(wav, &cfg_check.idioma_stt);
+                                        let final_cmd = if !accurate_full.is_empty() {
+                                            let (_, stripped) = extract_wake_command(&accurate_full, &cfg_check.wake_words);
+                                            if stripped.is_empty() { accurate_full } else { stripped }
+                                        } else {
+                                            cmd
+                                        };
                                         process_user_prompt(
-                                            &app_wk, &set_wk, &wa_wk, &busy_wk, &sp_wk, &hist_wk, cmd, true, true,
+                                            &app_wk, &set_wk, &wa_wk, &busy_wk, &sp_wk, &hist_wk, final_cmd, true, true,
                                         );
                                     } else {
                                         busy_wk.store(true, Ordering::SeqCst);
