@@ -4,29 +4,54 @@
 
 ![License](https://img.shields.io/badge/license-MIT-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
+![Language](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20v2-orange)
 ![Version](https://img.shields.io/badge/version-2.0.0-brightgreen)
 
 ---
 
-## ✨ Características principales
+## 🎯 Qué puede hacer Lumi
 
-- **Mascota animada "Lumi" a 60 FPS:** diseño malvavisco sin boca (expresión 100% por ojos), 6 paletas de color y **trajes vectoriales**, incluyendo modo **🎉 Temático automático** que cambia según la festividad del año (🎅 gorro navideño en diciembre, 🎃 sombrero de bruja en Halloween, 💘 corazón en San Valentín, 🌸 flor en primavera).
-- **Isla Dinámica superior:** píldora discreta y centrada que se despliega con animaciones fluidas al pasar el mouse. Si desactivás la lectura en voz alta, se abre automáticamente para que puedas leer cada respuesta.
-- **Voz natural + `"Lumi"` + `F8`:**
-  - Activación por voz diciendo **"Lumi"** o manteniendo presionada la tecla `F8`.
-  - Indicador visual en vivo en la pestaña con punto parpadeante y barras de micrófono.
-  - Voces neuronales gratuitas de **Microsoft Edge** (Argentina, México, España, Colombia y más) + soporte opcional para **ElevenLabs**.
-- **Cerebro IA a elección:** conectá **Google Gemini** (`gemini-3.5-flash-lite`, gratis), **Groq** (`llama-3.3-70b-versatile`, gratis), **OpenAI** u **Ollama local** (100% offline).
-- **Control real de Windows:**
-  - Abrir y cerrar cualquier programa o juego instalado (Chrome, Steam, Epic, GeForce NOW, apps de Store, etc.).
-  - Instalar y desinstalar programas automáticamente (`winget` y Microsoft Store).
-  - Control exacto de volumen (0–100% y silencio), carpetas, pestañas, ventanas y pantalla.
-  - Reproducción directa de videos en **YouTube** en Google Chrome.
-- **Spotify integrado:**
-  - Píldora flotante con portada real del álbum y controles (anterior, pausa/play, siguiente) que aparece solo cuando suena Spotify.
-  - Conexión OAuth con tu cuenta de Spotify para reproducir tus playlists, canciones y cambiar el modo (aleatorio / repetir) por voz.
-- **WhatsApp (opcional):** puente local por QR para mandar mensajes o notas de voz desde tu propio chat de WhatsApp y controlar la PC desde el teléfono.
-- **Actualizador automático:** consulta GitHub para avisarte si hay una versión más nueva disponible.
+- 🎮 **Abrir y cerrar juegos y programas:** abre y cierra cualquier aplicación o juego instalado en tu PC (Google Chrome, Steam, Epic Games, GeForce NOW, Fortnite, Discord, Spotify, Word, apps de Microsoft Store, accesos directos del Menú Inicio y Escritorio).
+- 📦 **Instalar y desinstalar programas:** busca, descarga e instala o desinstala programas automáticamente usando `winget` y Microsoft Store.
+- 🔊 **Control total de Windows:** volumen exacto (0–100%), subir/bajar/silenciar audio, abrir carpetas (*Descargas, Documentos, Escritorio, Imágenes, Música, Videos*), cerrar pestañas o ventanas, mostrar el escritorio, apagar/prender el monitor o bloquear la PC.
+- ▶️ **Reproducir videos directo en YouTube:** cuando le pedís un video, busca el resultado real y lo reproduce directamente en Google Chrome (sin dejarte en la página de búsqueda).
+- 🎵 **Spotify integrado:**
+  - Conectá tu cuenta de Spotify para reproducir tus playlists, canciones o artistas y cambiar el modo (*aleatorio / en orden / repetir*) por voz.
+  - Píldora flotante opcional con portada real del álbum y controles (anterior, pausa/play, siguiente) que aparece solo cuando suena Spotify y se puede activar o desactivar en Configuración.
+- 🕹️ **Modo Pantalla Completa automático:** Lumi detecta automáticamente cuando estás jugando (GeForce NOW, juegos fullscreen) o viendo videos en pantalla completa y se oculta sola para no taparte la pantalla.
+- 🎙️ **Voz natural + `"Lumi"` + `F8`:**
+  - Hablale diciendo **"Lumi"** o manteniendo presionada la tecla `F8`.
+  - Indicador visual claro en la pestaña superior cuando te escucha, piensa o habla.
+  - Voces neuronales gratuitas (Argentina, México, España, Colombia y más) + soporte opcional para **ElevenLabs**.
+  - Si desactivás la lectura en voz alta, Lumi abre automáticamente el cuadro de texto grande para que puedas leer su respuesta.
+- 🎨 **Mascota personalizable + Trajes temáticos:**
+  - Diseño malvavisco sin boca (expresión 100% por ojos) a 60 FPS con 6 colores y varios accesorios.
+  - Modo **🎉 Temático automático** que cambia el traje según la época del año (🎅 gorro navideño en diciembre, 🎃 sombrero de bruja en Halloween, 💘 corazón en San Valentín, 🌸 flor en primavera).
+- 📅 **Google Calendar y 💬 WhatsApp (opcionales):** leé tus eventos de calendario y controlá tu PC desde tu propio chat de WhatsApp por texto o notas de voz.
+- 🔄 **Actualizador automático:** revisa GitHub al iniciar y te avisa si hay una versión nueva disponible.
+
+---
+
+## 💬 Ejemplos de uso (voz o texto)
+
+### 🎮 Juegos y Programas
+- *"Lumi, abrí GeForce NOW"* / *"abrí Fortnite"* / *"abrí Discord"*
+- *"Lumi, abrí Google Chrome"* / *"cerrá Chrome"*
+- *"Lumi, instalame VLC"* / *"desinstalá tal programa"*
+
+### ▶️ YouTube y 🎵 Spotify
+- *"Lumi, reproducí en YouTube el último video de..."*
+- *"Lumi, poné mi playlist de gym en aleatorio en Spotify"*
+- *"Lumi, pausá la música"* / *"pasá a la siguiente canción"*
+
+### 💻 Volumen y Control de PC
+- *"Lumi, poné el volumen en 50"* / *"muteá la compu"*
+- *"Lumi, abrí la carpeta de Descargas"*
+- *"Lumi, cerrá esta pestaña"* / *"mostrá el escritorio"* / *"bloqueá la PC"*
+
+### 🎨 Personalización y Ajustes por voz
+- *"Lumi, ponete el traje temático"* / *"ponete la corona"* / *"cambiá tu color a rosa"*
+- *"Lumi, desactivá el widget de música"* / *"desactivá la lectura en voz alta"*
 
 ---
 
@@ -43,35 +68,26 @@ cd lumi-assistant
 cargo build --release
 ```
 
-Al terminar, el ejecutable queda en `target/release/lumi.exe` (junto a `WebView2Loader.dll` si compilás con `gnu`). Ejecutalo y Lumi aparecerá arriba de tu pantalla y en la bandeja del sistema.
+El ejecutable final queda en `target/release/lumi.exe` (junto a `WebView2Loader.dll` si compilás con `gnu`). Ejecutalo y Lumi aparecerá arriba de tu pantalla y en la bandeja del sistema de Windows.
 
 ---
 
-## ⚙️ Configuración inicial (1 minuto)
+## ⚙️ Configuración rápida (1 minuto)
 
-Hacé clic derecho en el ícono de **Lumi** en la bandeja del sistema (o tocá ⚙️ en la isla) para abrir el Hub:
+Hacé clic derecho en el ícono de **Lumi** en la bandeja del sistema (o tocá ⚙️ en la isla) para abrir la ventana de Configuración:
 
 1. **Cerebro IA (`🔌 Conexiones → 🧠 Cerebro IA`):**
-   - **Google Gemini (recomendado, gratis):** sacá tu API Key en [Google AI Studio](https://aistudio.google.com/apikey) y pegala en Lumi.
-   - **Groq (gratis y súper rápido):** sacá tu API Key en [Groq Console](https://console.groq.com/keys).
-   - **Ollama Local (offline):** instalá [Ollama](https://ollama.com) y elegí tu modelo local.
+   - **Google Gemini (recomendado, gratis):** creá tu API Key en [Google AI Studio](https://aistudio.google.com/apikey) y pegala en Lumi.
+   - **Groq (gratis y ultra rápido):** creá tu API Key en [Groq Console](https://console.groq.com/keys).
+   - **OpenAI:** pegá tu API Key de OpenAI.
+   - **Ollama Local (100% offline):** instalá [Ollama](https://ollama.com) y elegí tu modelo local.
 2. **Spotify (`🔌 Conexiones → 🎵 Spotify`, opcional):**
    - Creá una app en [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) con Redirect URI `http://127.0.0.1:8888/callback` y Web API habilitado.
    - Copiá el **Client ID** (32 caracteres), pegalo en Lumi y tocá **Conectar Spotify**.
-3. **Personalizar (`🎨 Personalizar`):**
-   - Elegí el color y el traje de Lumi (probá **🎉 Temático** para que cambie solo según la época del año).
+3. **Personalizar y Pestaña (`🎨 Personalizar` / `✨ Pestaña`):**
+   - Elegí color, traje (o **🎉 Temático**), activá o desactivá el widget de música, el ocultado en pantalla completa y el inicio automático con Windows.
 
-> Todos tus cambios se guardan automáticamente en `settings.json` (ignorado por Git para proteger tus claves).
-
----
-
-## 💬 Ejemplos de cosas que le podés pedir
-
-- *"Lumi, abrí Chrome y reproducí en YouTube el último video de..."*
-- *"Lumi, poné el volumen en 40"* / *"muteá la compu"*
-- *"Lumi, cerrá Discord"* / *"instalame VLC"* / *"desinstalá..."*
-- *"Lumi, poné mi playlist de entrenamiento en aleatorio en Spotify"*
-- *"Lumi, ponete el traje temático"* / *"cambiá tu color a rosa"* / *"desactivá la lectura en voz alta"*
+> Todos tus ajustes se guardan automáticamente en `settings.json` (ignorado por Git para proteger tus claves).
 
 ---
 
