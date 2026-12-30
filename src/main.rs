@@ -422,7 +422,7 @@ fn start_voice_input(app: AppHandle, state: State<AppState>) {
         emit_mood(&app, "listening");
         let cfg = settings.lock().unwrap().clone();
         let app_lvl = app.clone();
-        let recorded = record_vad_phrase(cfg.sensibilidad_mic.max(150) as f32, move |lvl| {
+        let recorded = record_vad_phrase(cfg.sensibilidad_mic.max(55) as f32, move |lvl| {
             let _ = app_lvl.emit("mic-level", lvl);
         });
         let _ = app.emit("mic-level", 0.0f32);
@@ -967,11 +967,11 @@ fn spawn_background_services(
                         }
                         let rms = (sum_sq / mono.len() as f32).sqrt();
                         let _ = app_rms.emit("hub-mic-rms", rms_to_visual(rms));
-                        let thresh = cfg_now.sensibilidad_mic.max(140) as f32;
+                        let thresh = cfg_now.sensibilidad_mic.max(45) as f32;
 
                         if !in_voice {
                             pre_buf.extend_from_slice(&mono);
-                            let max_pre = (sr as usize) / 3;
+                            let max_pre = (sr as usize) / 2;
                             if pre_buf.len() > max_pre {
                                 let drain = pre_buf.len() - max_pre;
                                 pre_buf.drain(0..drain);
@@ -985,16 +985,16 @@ fn spawn_background_services(
                         } else {
                             rec_buf.extend_from_slice(&mono);
                             voice_samples += mono.len();
-                            if rms >= thresh * 0.65 {
+                            if rms >= thresh * 0.55 {
                                 silence_samples = 0;
                             } else {
                                 silence_samples += mono.len();
                             }
-                            if silence_samples >= (sr as usize * 55 / 100) || voice_samples >= (sr as usize * 6) {
+                            if silence_samples >= (sr as usize * 48 / 100) || voice_samples >= (sr as usize * 6) {
                                 let finished = std::mem::take(&mut rec_buf);
                                 pre_buf.clear();
                                 in_voice = false;
-                                if finished.len() >= (sr as usize * 35 / 100) {
+                                if finished.len() >= (sr as usize * 25 / 100) {
                                     if let Ok(mut slot) = clip_c.lock() {
                                         *slot = Some(finished);
                                     }
@@ -1035,7 +1035,7 @@ fn spawn_background_services(
                                         busy_wk.store(true, Ordering::SeqCst);
                                         emit_mood(&app_wk, "listening");
                                         let app_lvl = app_wk.clone();
-                                        let rec2 = record_vad_phrase(cfg_check.sensibilidad_mic.max(150) as f32, move |lvl| {
+                                        let rec2 = record_vad_phrase(cfg_check.sensibilidad_mic.max(55) as f32, move |lvl| {
                                             let _ = app_lvl.emit("mic-level", lvl);
                                         });
                                         let _ = app_wk.emit("mic-level", 0.0f32);

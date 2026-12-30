@@ -45,7 +45,7 @@ fn default_wake_words() -> Vec<String> {
         "ok lumi".into(),
     ]
 }
-fn default_sensibilidad() -> i32 { 300 }
+fn default_sensibilidad() -> i32 { 110 }
 fn default_color() -> String { "naranja".into() }
 fn default_traje() -> String { "ninguno".into() }
 fn default_modo_pill() -> String { "lumi_y_hora".into() }

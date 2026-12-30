@@ -305,7 +305,7 @@ pub fn fetch_elevenlabs_voices(api_key: &str) -> Result<Vec<(String, String)>, S
 
 pub fn encode_wav_16k(samples: &[i16], src_rate: u32) -> Vec<u8> {
     let target_rate = 16000u32;
-    let resampled: Vec<i16> = if src_rate == target_rate || samples.is_empty() {
+    let mut resampled: Vec<i16> = if src_rate == target_rate || samples.is_empty() {
         samples.to_vec()
     } else {
         let out_len = ((samples.len() as f64) * (target_rate as f64) / (src_rate as f64)).round() as usize;
@@ -317,6 +317,19 @@ pub fn encode_wav_16k(samples: &[i16], src_rate: u32) -> Vec<u8> {
         }
         out
     };
+
+    // Gentle Automatic Gain Control (AGC): boosts normal/soft speech so offline Vosk hears it crystal-clear
+    let peak = resampled
+        .iter()
+        .map(|&s| (s as i32).abs())
+        .max()
+        .unwrap_or(0) as f32;
+    if peak > 250.0 && peak < 18000.0 {
+        let gain = (22000.0 / peak).min(6.0);
+        for s in &mut resampled {
+            *s = ((*s as f32) * gain).clamp(-32768.0, 32767.0) as i16;
+        }
+    }
 
     let mut buf = Cursor::new(Vec::new());
     let spec = hound::WavSpec {
