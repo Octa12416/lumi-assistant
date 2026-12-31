@@ -8,9 +8,13 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.media.ToneGenerator
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -39,14 +43,17 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
     private enum class ListenMode {
         STOPPED,
-        WAKE_LISTENING,
+        WAKE_SILENT,
         COMMAND_LISTENING,
         BUSY
     }
@@ -61,28 +68,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var setupContainer: LinearLayout
     private lateinit var urlInput: EditText
     private lateinit var setupErrorText: TextView
+    private lateinit var audioManager: AudioManager
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    // Stage 1: Silent offline Vosk wake-word detector (ZERO beeps, ZERO music pauses!)
+    private var voskModel: Model? = null
+    private val voskLoading = AtomicBoolean(false)
+    private val wakeLoopActive = AtomicBoolean(false)
+    private var wakeThread: Thread? = null
+
+    @Volatile
     private var mode: ListenMode = ListenMode.STOPPED
+    @Volatile
     private var pageLoaded: Boolean = false
+    @Volatile
     private var isForeground: Boolean = false
 
-    private val wakeVariants = listOf(
-        "lumi", "lumen", "lunes", "lu mi", "lo me", "los me",
-        "rummy", "yumi", "rumi", "lummi", "lummy", "hey lumi"
-    )
-
-    private val restartRunnable = Runnable {
-        if (isForeground && pageLoaded && mode == ListenMode.WAKE_LISTENING) {
-            startRecognizerInternal(isCommand = false)
-        }
-    }
+    private val wakeWords = listOf("lumi", "lumen", "lunes", "yumi", "rumi", "hey lumi")
+    private val voskGrammar = "[\"lumi\", \"lumen\", \"lunes\", \"yumi\", \"rumi\", \"hey lumi\", \"[unk]\"]"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         rootFrame = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#07070B"))
@@ -101,7 +113,7 @@ class MainActivity : AppCompatActivity() {
                     super.onPageFinished(view, url)
                     pageLoaded = true
                     if (hasAudioPermission()) {
-                        startWakeWordLoop()
+                        ensureVoskLoadedAndStartWake()
                     } else {
                         requestAudioPermission()
                     }
@@ -115,7 +127,7 @@ class MainActivity : AppCompatActivity() {
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame == true) {
                         pageLoaded = false
-                        stopListening()
+                        stopAllListening()
                         showSetup("No pude conectar con tu PC. Revisá que Lumi esté abierto y que estés en el mismo Wi-Fi.")
                     }
                 }
@@ -158,8 +170,9 @@ class MainActivity : AppCompatActivity() {
         val deepUrl = extractDeepLinkUrl(intent)
         if (!deepUrl.isNullOrBlank()) {
             saveUrl(deepUrl)
-            stopListening()
+            stopAllListening()
             stopAudioPlayer()
+            releaseAudioFocus()
             connectToUrl(deepUrl)
             Toast.makeText(this, "Conectado a tu PC", Toast.LENGTH_SHORT).show()
         }
@@ -190,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val subtitle = TextView(this@MainActivity).apply {
-                text = "Abrí Lumi Hub en tu PC → 📱 Lumi Mobile\ny pegá acá el link que aparece en pantalla:"
+                text = "Escaneá el QR de Lumi Hub en tu PC\no pegá acá el link de Lumi Mobile:"
                 textSize = 14f
                 setTextColor(Color.parseColor("#B5B0AA"))
                 gravity = Gravity.CENTER
@@ -331,7 +344,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == reqAudioPerm && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            if (pageLoaded) startWakeWordLoop()
+            if (pageLoaded) ensureVoskLoadedAndStartWake()
         } else {
             Toast.makeText(this, "Necesito permiso de micrófono para escuchar 'Lumi'", Toast.LENGTH_LONG).show()
         }
@@ -341,21 +354,28 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         isForeground = true
         if (pageLoaded && hasAudioPermission() && mode == ListenMode.STOPPED) {
-            startWakeWordLoop()
+            ensureVoskLoadedAndStartWake()
         }
     }
 
     override fun onPause() {
         super.onPause()
         isForeground = false
-        stopListening()
+        stopAllListening()
         stopAudioPlayer()
+        releaseAudioFocus()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        stopListening()
+        stopAllListening()
         stopAudioPlayer()
+        releaseAudioFocus()
+        try {
+            voskModel?.close()
+        } catch (_: Exception) {
+        }
+        voskModel = null
     }
 
     private fun evalJs(script: String) {
@@ -366,20 +386,230 @@ class MainActivity : AppCompatActivity() {
 
     private fun jsQuote(s: String): String = JSONObject.quote(s)
 
-    private fun startWakeWordLoop() {
-        mainHandler.post {
-            if (!isForeground || !pageLoaded || !hasAudioPermission()) return@post
-            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                evalJs("window.__lumiNativeMood && window.__lumiNativeMood('idle', 'Tocá a Lumi para hablar');")
-                return@post
-            }
-            mode = ListenMode.WAKE_LISTENING
-            evalJs("window.__lumiNativeMood && window.__lumiNativeMood('idle', \"Escuchando 'Lumi'\");")
-            mainHandler.removeCallbacks(restartRunnable)
-            mainHandler.postDelayed(restartRunnable, 350)
+    // =========================================================================
+    // AUDIO FOCUS (Google Assistant behavior: pause music ONLY when summoned,
+    // resume music automatically when Lumi finishes answering!)
+    // =========================================================================
+    private fun requestAssistantAudioFocus() {
+        try {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(false)
+                .build()
+            audioFocusRequest = req
+            audioManager.requestAudioFocus(req)
+        } catch (_: Exception) {
         }
     }
 
+    private fun releaseAudioFocus() {
+        try {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } catch (_: Exception) {
+        }
+        audioFocusRequest = null
+    }
+
+    // =========================================================================
+    // STAGE 1: 100% OFFLINE SILENT VOSK WAKE-WORD DETECTOR
+    // Uses raw AudioRecord (no SpeechRecognizer loop, no beeps, no music pause!)
+    // =========================================================================
+    private fun ensureVoskLoadedAndStartWake() {
+        if (voskModel != null) {
+            startSilentWakeLoop()
+            return
+        }
+        if (!voskLoading.compareAndSet(false, true)) return
+
+        evalJs("window.__lumiNativeMood && window.__lumiNativeMood('idle', 'Preparando escucha silenciosa...');")
+        Thread {
+            try {
+                val modelDir = unpackVoskModelIfNeeded()
+                val loaded = Model(modelDir.absolutePath)
+                voskModel = loaded
+                voskLoading.set(false)
+                mainHandler.post {
+                    if (isForeground && pageLoaded && mode != ListenMode.COMMAND_LISTENING && mode != ListenMode.BUSY) {
+                        startSilentWakeLoop()
+                    }
+                }
+            } catch (_: Exception) {
+                voskLoading.set(false)
+                evalJs("window.__lumiNativeMood && window.__lumiNativeMood('idle', 'Tocá a Lumi para hablar');")
+            }
+        }.start()
+    }
+
+    private fun unpackVoskModelIfNeeded(): File {
+        val targetDir = File(filesDir, "vosk-model-es")
+        val sentinel = File(targetDir, ".ready_v1")
+        if (sentinel.exists()) return targetDir
+        targetDir.deleteRecursively()
+        targetDir.mkdirs()
+        copyAssetFolder("model-es", targetDir)
+        sentinel.writeText("ok")
+        return targetDir
+    }
+
+    private fun copyAssetFolder(assetPath: String, destDir: File) {
+        val entries = assets.list(assetPath) ?: return
+        if (entries.isEmpty()) {
+            assets.open(assetPath).use { input ->
+                FileOutputStream(destDir).use { output ->
+                    input.copyTo(output)
+                }
+            }
+        } else {
+            destDir.mkdirs()
+            for (name in entries) {
+                val subAsset = "$assetPath/$name"
+                val subDest = File(destDir, name)
+                val subEntries = assets.list(subAsset)
+                if (subEntries != null && subEntries.isNotEmpty()) {
+                    copyAssetFolder(subAsset, subDest)
+                } else {
+                    assets.open(subAsset).use { input ->
+                        FileOutputStream(subDest).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startSilentWakeLoop() {
+        mainHandler.post {
+            if (!isForeground || !pageLoaded || !hasAudioPermission()) return@post
+            val model = voskModel ?: return@post
+            if (wakeLoopActive.get()) return@post
+
+            stopSpeechRecognizerOnly()
+            releaseAudioFocus()
+            mode = ListenMode.WAKE_SILENT
+            wakeLoopActive.set(true)
+            evalJs("window.__lumiNativeMood && window.__lumiNativeMood('idle', \"Escuchando 'Lumi'\");")
+
+            val t = Thread {
+                val sampleRate = 16000
+                val minBuf = AudioRecord.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                val bufferSize = maxOf(minBuf * 2, 8192)
+                var recorder: AudioRecord? = null
+                var recognizer: Recognizer? = null
+
+                try {
+                    // VOICE_RECOGNITION avoids aggressive AGC and NEVER takes audio focus or beeps
+                    val rec = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufferSize
+                    )
+                    recorder = rec
+                    if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                        wakeLoopActive.set(false)
+                        return@Thread
+                    }
+                    val voskRec = Recognizer(model, sampleRate.toFloat(), voskGrammar)
+                    recognizer = voskRec
+                    val pcm = ShortArray(2048)
+                    rec.startRecording()
+
+                    while (wakeLoopActive.get() && isForeground && mode == ListenMode.WAKE_SILENT) {
+                        val read = rec.read(pcm, 0, pcm.size)
+                        if (read <= 0) continue
+
+                        val isFinal = voskRec.acceptWaveForm(pcm, read)
+                        val jsonStr = if (isFinal) voskRec.result else voskRec.partialResult
+                        val heard = extractVoskText(jsonStr)
+                        if (heard.isNotEmpty() && containsWakeWord(heard)) {
+                            wakeLoopActive.set(false)
+                            try {
+                                rec.stop()
+                                rec.release()
+                            } catch (_: Exception) {
+                            }
+                            recorder = null
+                            try {
+                                voskRec.close()
+                            } catch (_: Exception) {
+                            }
+                            recognizer = null
+                            // Small breath so mic hardware is fully released before SpeechRecognizer opens
+                            mainHandler.postDelayed({
+                                if (isForeground && pageLoaded) {
+                                    startCommandListening()
+                                }
+                            }, 120)
+                            return@Thread
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    wakeLoopActive.set(false)
+                    try {
+                        recorder?.stop()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        recorder?.release()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        recognizer?.close()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            wakeThread = t
+            t.start()
+        }
+    }
+
+    private fun stopSilentWakeLoop() {
+        wakeLoopActive.set(false)
+        val t = wakeThread
+        wakeThread = null
+        if (t != null && t != Thread.currentThread()) {
+            try {
+                t.join(250)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun extractVoskText(jsonStr: String?): String {
+        if (jsonStr.isNullOrBlank()) return ""
+        return try {
+            val obj = JSONObject(jsonStr)
+            (obj.optString("text").ifEmpty { obj.optString("partial") }).lowercase().trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun containsWakeWord(text: String): Boolean {
+        val tokens = text.split(" ").filter { it.isNotBlank() && it != "[unk]" }
+        if (tokens.isEmpty()) return false
+        val joined = tokens.joinToString(" ")
+        return wakeWords.any { w -> tokens.contains(w) || joined.contains(w) }
+    }
+
+    // =========================================================================
+    // STAGE 2: ONE-SHOT COMMAND LISTENING (ONLY after "Lumi" or tap!)
+    // Gently pauses music via AudioFocus, captures full Spanish command,
+    // plays Lumi's reply, then resumes music and returns to silent wake mode!
+    // =========================================================================
     private fun startCommandListening() {
         mainHandler.post {
             if (!isForeground || !pageLoaded) return@post
@@ -387,19 +617,86 @@ class MainActivity : AppCompatActivity() {
                 requestAudioPermission()
                 return@post
             }
+            stopSilentWakeLoop()
             stopAudioPlayer()
-            mainHandler.removeCallbacks(restartRunnable)
+            stopSpeechRecognizerOnly()
+
             mode = ListenMode.COMMAND_LISTENING
+            requestAssistantAudioFocus()
             playChime()
             evalJs("window.__lumiNativeMood && window.__lumiNativeMood('listening', 'Escuchándote...');")
             evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard('Hablame...');")
-            startRecognizerInternal(isCommand = true)
+
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                releaseAudioFocus()
+                startSilentWakeLoop()
+                return@post
+            }
+
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = recognizer
+
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val text = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    if (text.isNotEmpty()) {
+                        evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard(${jsQuote(text)});")
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val best = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    stopSpeechRecognizerOnly()
+
+                    if (best.isNotEmpty()) {
+                        mode = ListenMode.BUSY
+                        evalJs("window.__lumiNativeCommand && window.__lumiNativeCommand(${jsQuote(best)});")
+                    } else {
+                        evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard(\"Decí 'Lumi' o tocá el micrófono\");")
+                        releaseAudioFocus()
+                        startSilentWakeLoop()
+                    }
+                }
+
+                override fun onError(error: Int) {
+                    stopSpeechRecognizerOnly()
+                    evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard(\"Decí 'Lumi' o tocá el micrófono\");")
+                    releaseAudioFocus()
+                    mainHandler.postDelayed({
+                        if (isForeground && pageLoaded) startSilentWakeLoop()
+                    }, 300)
+                }
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-AR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            try {
+                recognizer.startListening(intent)
+            } catch (_: Exception) {
+                stopSpeechRecognizerOnly()
+                releaseAudioFocus()
+                startSilentWakeLoop()
+            }
         }
     }
 
-    private fun stopListening() {
-        mainHandler.removeCallbacks(restartRunnable)
-        mode = ListenMode.STOPPED
+    private fun stopSpeechRecognizerOnly() {
         try {
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
@@ -408,125 +705,17 @@ class MainActivity : AppCompatActivity() {
         speechRecognizer = null
     }
 
-    private fun startRecognizerInternal(isCommand: Boolean) {
-        try {
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
-        }
-
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        speechRecognizer = recognizer
-
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                val text = matches?.firstOrNull()?.trim() ?: return
-                if (text.isEmpty()) return
-
-                if (isCommand) {
-                    evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard(${jsQuote(text)});")
-                } else {
-                    val lower = text.lowercase()
-                    if (wakeVariants.any { lower.contains(it) }) {
-                        // Wake word spotted early — wait briefly for full sentence in onResults
-                        evalJs("window.__lumiNativeMood && window.__lumiNativeMood('listening', 'Te escucho...');")
-                    }
-                }
-            }
-
-            override fun onResults(results: Bundle?) {
-                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                val best = matches?.firstOrNull()?.trim().orEmpty()
-
-                if (isCommand) {
-                    if (best.isNotEmpty()) {
-                        mode = ListenMode.BUSY
-                        evalJs("window.__lumiNativeCommand && window.__lumiNativeCommand(${jsQuote(best)});")
-                    } else {
-                        startWakeWordLoop()
-                    }
-                } else {
-                    val cmd = extractAfterWakeWord(best)
-                    when {
-                        cmd == null -> {
-                            // Not addressed to Lumi — keep listening passively
-                            scheduleWakeRestart(450)
-                        }
-                        cmd.length >= 3 -> {
-                            // User said "Lumi prendé la luz de la oficina" in one breath!
-                            mode = ListenMode.BUSY
-                            evalJs("window.__lumiNativeCommand && window.__lumiNativeCommand(${jsQuote(cmd)});")
-                        }
-                        else -> {
-                            // User just said "Lumi" — open command listening!
-                            startCommandListening()
-                        }
-                    }
-                }
-            }
-
-            override fun onError(error: Int) {
-                if (isCommand) {
-                    evalJs("window.__lumiNativeHeard && window.__lumiNativeHeard(\"Decí 'Lumi' o tocá el micrófono\");")
-                    startWakeWordLoop()
-                } else {
-                    val delay = when (error) {
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 900L
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 1500L
-                        else -> 500L
-                    }
-                    scheduleWakeRestart(delay)
-                }
-            }
-        })
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-AR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-        }
-        try {
-            recognizer.startListening(intent)
-        } catch (_: Exception) {
-            scheduleWakeRestart(1000)
-        }
-    }
-
-    private fun scheduleWakeRestart(delayMs: Long) {
-        if (isForeground && pageLoaded && mode == ListenMode.WAKE_LISTENING) {
-            mainHandler.removeCallbacks(restartRunnable)
-            mainHandler.postDelayed(restartRunnable, delayMs)
-        }
-    }
-
-    private fun extractAfterWakeWord(raw: String): String? {
-        val lower = raw.lowercase().trim()
-        if (lower.isEmpty()) return null
-        for (variant in wakeVariants) {
-            val idx = lower.indexOf(variant)
-            if (idx >= 0) {
-                val after = raw.substring(idx + variant.length).trim(' ', ',', '.', '!', '?', ':')
-                return after
-            }
-        }
-        return null
+    private fun stopAllListening() {
+        mode = ListenMode.STOPPED
+        stopSilentWakeLoop()
+        stopSpeechRecognizerOnly()
     }
 
     private fun playChime() {
         try {
-            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 55)
-            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 90)
-            mainHandler.postDelayed({ tg.release() }, 250)
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 45)
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 80)
+            mainHandler.postDelayed({ tg.release() }, 200)
         } catch (_: Exception) {
         }
     }
@@ -542,9 +731,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun playBase64AudioInternal(b64: String) {
         mainHandler.post {
-            stopListening()
+            stopSilentWakeLoop()
+            stopSpeechRecognizerOnly()
             mode = ListenMode.BUSY
             stopAudioPlayer()
+            requestAssistantAudioFocus()
             try {
                 val bytes = Base64.decode(b64, Base64.DEFAULT)
                 val tmp = File(cacheDir, "lumi_reply.mp3")
@@ -554,17 +745,19 @@ class MainActivity : AppCompatActivity() {
                     setAudioAttributes(
                         AudioAttributes.Builder()
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
                             .build()
                     )
                     setDataSource(tmp.absolutePath)
                     setOnCompletionListener {
                         stopAudioPlayer()
-                        startWakeWordLoop()
+                        releaseAudioFocus()
+                        startSilentWakeLoop()
                     }
                     setOnErrorListener { _, _, _ ->
                         stopAudioPlayer()
-                        startWakeWordLoop()
+                        releaseAudioFocus()
+                        startSilentWakeLoop()
                         true
                     }
                     prepare()
@@ -572,7 +765,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 mediaPlayer = mp
             } catch (_: Exception) {
-                startWakeWordLoop()
+                releaseAudioFocus()
+                startSilentWakeLoop()
             }
         }
     }
@@ -590,14 +784,18 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun resumeWakeWord() {
-            startWakeWordLoop()
+            mainHandler.post {
+                releaseAudioFocus()
+                startSilentWakeLoop()
+            }
         }
 
         @JavascriptInterface
         fun openSettings() {
             mainHandler.post {
-                stopListening()
+                stopAllListening()
                 stopAudioPlayer()
+                releaseAudioFocus()
                 showSetup(null)
             }
         }
