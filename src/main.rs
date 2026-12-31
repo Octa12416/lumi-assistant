@@ -694,6 +694,16 @@ async fn check_github_updates() -> UpdateInfo {
 }
 
 #[tauri::command]
+async fn smart_home_discover_tuya(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let cfg = state.settings.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        smart_home::tuya_list_devices(&cfg).map(|list| list.into_iter().map(|d| d.name).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn fetch_el_voices(api_key: String) -> Result<Vec<(String, String)>, String> {
     fetch_elevenlabs_voices(&api_key)
 }
@@ -1277,6 +1287,7 @@ fn main() {
             spotify_connect,
             spotify_disconnect,
             check_github_updates,
+            smart_home_discover_tuya,
             test_tts_voice,
             fetch_el_voices,
         ])

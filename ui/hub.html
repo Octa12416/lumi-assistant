@@ -153,10 +153,36 @@
             <span class="field-label">Conexión de luces</span>
             <select id="smartHomeProvider">
               <option value="">Sin configurar</option>
+              <option value="smart_life">Smart Life / Tuya (Nativo · control por nombre)</option>
               <option value="wiz_local">WiZ Wi-Fi Local (automático, sin claves)</option>
               <option value="home_assistant">Home Assistant (local o Nabu Casa)</option>
               <option value="webhook">Webhooks (IFTTT / Google Home / Smart Life)</option>
             </select>
+          </div>
+          <div class="row" id="rowTuyaRegion">
+            <span class="field-label">Región Tuya</span>
+            <select id="tuyaRegion">
+              <option value="https://openapi.tuyaus.com">América Oeste (Argentina / LatAm / US)</option>
+              <option value="https://openapi-ueaz.tuyaus.com">América Este</option>
+              <option value="https://openapi.tuyaeu.com">Europa Central</option>
+              <option value="https://openapi.tuyacn.com">China</option>
+            </select>
+          </div>
+          <div class="row" id="rowTuyaId">
+            <span class="field-label">Tuya Access ID</span>
+            <input id="tuyaId" type="text" style="width:260px" placeholder="Access ID de iot.tuya.com..." />
+          </div>
+          <div class="row" id="rowTuyaSecret">
+            <span class="field-label">Tuya Access Secret</span>
+            <input id="tuyaSecret" type="password" style="width:260px" placeholder="Access Secret..." />
+          </div>
+          <div class="row" id="rowTuyaUid">
+            <span class="field-label">User UID (opcional)</span>
+            <input id="tuyaUid" type="text" style="width:260px" placeholder="Auto-detectado si lo dejás vacío" />
+          </div>
+          <div class="row" id="rowTuyaTest">
+            <span id="tuyaStatus" class="card-desc">Creá un proyecto gratis en <a href="#" id="lnkTuyaIot" style="color:var(--accent)">iot.tuya.com</a> y vinculá Smart Life.</span>
+            <button id="btnTuyaDiscover" class="btn btn-primary">🔍 Detectar mis luces</button>
           </div>
           <div class="row" id="rowHaUrl">
             <span class="field-label">URL Home Assistant</span>
@@ -450,6 +476,10 @@
       document.getElementById("ollamaUrl").value = cfg.ollama_url;
       document.getElementById("spClientId").value = cfg.spotify_client_id || "";
       document.getElementById("smartHomeProvider").value = cfg.smart_home_provider || "";
+      document.getElementById("tuyaRegion").value = cfg.tuya_region || "https://openapi.tuyaus.com";
+      document.getElementById("tuyaId").value = cfg.tuya_access_id || "";
+      document.getElementById("tuyaSecret").value = cfg.tuya_access_secret || "";
+      document.getElementById("tuyaUid").value = cfg.tuya_uid || "";
       document.getElementById("haUrl").value = cfg.ha_url || "";
       document.getElementById("haToken").value = cfg.ha_token || "";
       document.getElementById("whOn").value = cfg.light_webhook_on || "";
@@ -497,6 +527,11 @@
       setRowVisible("rowOllamaUrl", isOllama);
 
       const sh = cfg.smart_home_provider || "";
+      setRowVisible("rowTuyaRegion", sh === "smart_life");
+      setRowVisible("rowTuyaId", sh === "smart_life");
+      setRowVisible("rowTuyaSecret", sh === "smart_life");
+      setRowVisible("rowTuyaUid", sh === "smart_life");
+      setRowVisible("rowTuyaTest", sh === "smart_life");
       setRowVisible("rowHaUrl", sh === "home_assistant");
       setRowVisible("rowHaToken", sh === "home_assistant");
       setRowVisible("rowWhOn", sh === "webhook");
@@ -545,6 +580,24 @@
     bind("ollamaUrl", "change", (t) => cfg.ollama_url = t.value.trim());
     bind("spClientId", "change", (t) => cfg.spotify_client_id = t.value.trim());
     bind("smartHomeProvider", "change", (t) => cfg.smart_home_provider = t.value);
+    bind("tuyaRegion", "change", (t) => cfg.tuya_region = t.value);
+    bind("tuyaId", "change", (t) => cfg.tuya_access_id = t.value.trim());
+    bind("tuyaSecret", "change", (t) => cfg.tuya_access_secret = t.value.trim());
+    bind("tuyaUid", "change", (t) => cfg.tuya_uid = t.value.trim());
+    document.getElementById("lnkTuyaIot").addEventListener("click", (e) => {
+      e.preventDefault();
+      invoke("open_external_url", { url: "https://iot.tuya.com" });
+    });
+    document.getElementById("btnTuyaDiscover").addEventListener("click", async () => {
+      const st = document.getElementById("tuyaStatus");
+      st.textContent = "Buscando tus luces en Smart Life...";
+      try {
+        const names = await invoke("smart_home_discover_tuya");
+        st.textContent = `✓ Detectadas (${names.length}): ${names.join(", ")}`;
+      } catch (err) {
+        st.textContent = String(err);
+      }
+    });
     bind("haUrl", "change", (t) => cfg.ha_url = t.value.trim());
     bind("haToken", "change", (t) => cfg.ha_token = t.value.trim());
     bind("whOn", "change", (t) => cfg.light_webhook_on = t.value.trim());

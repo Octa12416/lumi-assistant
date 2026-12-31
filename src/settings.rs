@@ -147,9 +147,17 @@ pub struct LumiSettings {
     #[serde(default)]
     pub spotify_token_expires_at: i64,
 
-    // Smart Home / Lights (none | wiz_local | home_assistant | webhook)
+    // Smart Home / Lights (none | smart_life | wiz_local | home_assistant | webhook)
     #[serde(default)]
     pub smart_home_provider: String,
+    #[serde(default)]
+    pub tuya_access_id: String,
+    #[serde(default)]
+    pub tuya_access_secret: String,
+    #[serde(default)]
+    pub tuya_region: String,
+    #[serde(default)]
+    pub tuya_uid: String,
     #[serde(default)]
     pub ha_url: String,
     #[serde(default)]
@@ -203,6 +211,10 @@ impl Default for LumiSettings {
             spotify_refresh_token: String::new(),
             spotify_token_expires_at: 0,
             smart_home_provider: String::new(),
+            tuya_access_id: String::new(),
+            tuya_access_secret: String::new(),
+            tuya_region: "https://openapi.tuyaus.com".into(),
+            tuya_uid: String::new(),
             ha_url: String::new(),
             ha_token: String::new(),
             light_webhook_on: String::new(),
