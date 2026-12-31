@@ -276,6 +276,8 @@ fn process_user_prompt(
 ) -> String {
     let clean_prompt = prompt.trim().to_string();
     if clean_prompt.is_empty() {
+        busy.store(false, Ordering::SeqCst);
+        emit_mood(app, "idle");
         return String::new();
     }
 

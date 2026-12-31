@@ -12,7 +12,7 @@ use crate::spotify::{next_track, play_pause, prev_track, spotify_play_query, spo
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-static ACTION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)\[\[ACTION:(\{.*?\})\]\]").unwrap());
+static ACTION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)\[\[ACTION:(\{.*?\})\]\]?").unwrap());
 
 #[derive(Debug, Clone)]
 pub struct ActionResult {
