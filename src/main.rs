@@ -183,6 +183,19 @@ struct AppState {
     sys: Mutex<System>,
 }
 
+fn trace_log(msg: &str) {
+    let path = settings::base_dir().join("lumi_trace.log");
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > 65536 {
+            let _ = std::fs::write(&path, "");
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::io::Write;
+        let _ = writeln!(f, "[{}] {}", Local::now().format("%H:%M:%S"), msg);
+    }
+}
+
 fn emit_mood(app: &AppHandle, mood: &str) {
     let _ = app.emit("lumi-mood", mood);
 }
@@ -283,12 +296,20 @@ fn process_user_prompt(
 
     busy.store(true, Ordering::SeqCst);
     emit_mood(app, "thinking");
+    trace_log(&format!("PROMPT start: {clean_prompt}"));
 
     // Never hold settings_arc lock during network / action / web_search / GUI execution!
     let mut cfg_work = settings_arc.lock().unwrap().clone();
     let raw_reply = ask_ai(&clean_prompt, &cfg_work);
+    trace_log(&format!("ASK_AI raw: {}", raw_reply.chars().take(160).collect::<String>()));
 
     let mut action_res = execute_ai_actions(&raw_reply, &mut cfg_work);
+    trace_log(&format!(
+        "ACTIONS done: bg={} err={} clean={}",
+        action_res.background_findings.len(),
+        action_res.had_errors,
+        action_res.clean_text.chars().take(120).collect::<String>()
+    ));
     if action_res.settings_changed {
         *settings_arc.lock().unwrap() = cfg_work.clone();
     }
@@ -303,6 +324,7 @@ fn process_user_prompt(
         let synthesized = ask_ai(&followup_prompt, &cfg_work);
         let res2 = execute_ai_actions(&synthesized, &mut cfg_work);
         action_res.clean_text = res2.clean_text;
+        trace_log(&format!("2ND_TURN clean: {}", action_res.clean_text.chars().take(120).collect::<String>()));
     }
 
     if action_res.settings_changed {
@@ -974,15 +996,28 @@ fn spawn_background_services(
                 let mut in_voice = false;
                 let mut silence_samples = 0usize;
                 let mut voice_samples = 0usize;
+                let mut last_rms_emit = std::time::Instant::now();
+                let mut cached_thresh = cfg.sensibilidad_mic.max(45) as f32;
+                let mut last_cfg_refresh = std::time::Instant::now();
 
                 let stream_res = device.build_input_stream(
                     &config.into(),
                     move |data: &[f32], _| {
-                        let cfg_now = set_c.lock().unwrap().clone();
-                        if !cfg_now.wake_word_activo || busy_c.load(Ordering::SeqCst) || sp_c.load(Ordering::SeqCst) {
+                        if busy_c.load(Ordering::SeqCst) || sp_c.load(Ordering::SeqCst) {
                             in_voice = false;
                             rec_buf.clear();
                             return;
+                        }
+                        if last_cfg_refresh.elapsed() >= Duration::from_millis(500) {
+                            last_cfg_refresh = std::time::Instant::now();
+                            if let Ok(g) = set_c.try_lock() {
+                                if !g.wake_word_activo {
+                                    in_voice = false;
+                                    rec_buf.clear();
+                                    return;
+                                }
+                                cached_thresh = g.sensibilidad_mic.max(45) as f32;
+                            }
                         }
                         let mut sum_sq = 0.0f32;
                         let mut mono = Vec::with_capacity(data.len() / ch.max(1));
@@ -995,8 +1030,11 @@ fn spawn_background_services(
                             return;
                         }
                         let rms = (sum_sq / mono.len() as f32).sqrt();
-                        let _ = app_rms.emit("hub-mic-rms", rms_to_visual(rms));
-                        let thresh = cfg_now.sensibilidad_mic.max(45) as f32;
+                        if last_rms_emit.elapsed() >= Duration::from_millis(120) {
+                            last_rms_emit = std::time::Instant::now();
+                            let _ = app_rms.emit("hub-mic-rms", rms_to_visual(rms));
+                        }
+                        let thresh = cached_thresh;
 
                         if !in_voice {
                             pre_buf.extend_from_slice(&mono);
@@ -1052,10 +1090,12 @@ fn spawn_background_services(
                         // Stage 1: 100% local Vosk wake-word check (0 API calls!)
                         let txt = transcribe_wake_local(&wav);
                         if !txt.is_empty() {
+                            trace_log(&format!("WAKE_VOSK heard: '{txt}'"));
                             let cfg_check = set_wk.lock().unwrap().clone();
                             if cfg_check.wake_word_activo && !busy_wk.load(Ordering::SeqCst) {
                                 let (matched, cmd) = extract_wake_command(&txt, &cfg_check.wake_words);
                                 if matched {
+                                    trace_log(&format!("WAKE_MATCH cmd='{cmd}'"));
                                     drop(stream);
                                     if !cmd.is_empty() {
                                         // Stage 2: Re-transcribe the exact command audio with high-accuracy Gemini STT!
