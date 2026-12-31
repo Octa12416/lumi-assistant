@@ -32,6 +32,7 @@
   <div class="hub-main">
     <nav class="hub-nav">
       <button class="nav-btn active" data-tab="personalizar">🎨 Personalizar</button>
+      <button class="nav-btn" data-tab="cuarto">🏠 Cuarto de Lumi</button>
       <button class="nav-btn" data-tab="conexiones">🔌 Conexiones</button>
       <button class="nav-btn" data-tab="voz">🎙️ Voz y Lumi</button>
       <button class="nav-btn" data-tab="pestana">✨ Pestaña</button>
@@ -59,6 +60,22 @@
         <div class="card">
           <div class="card-title">Trajes y Accesorios</div>
           <div id="outfitGrid" class="outfit-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 1B: CUARTO DE LUMI -->
+      <section id="tab-cuarto" class="tab-panel">
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="card-title">🏠 El Cuarto de Lumi</div>
+              <div id="roomStatusText" class="card-desc">😴 Descansando en su camita · Cuando le pedís algo se sienta en su escritorio</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:center;padding:4px 0">
+            <canvas id="lumiRoomCanvas" style="border-radius:16px;border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,0.4)"></canvas>
+          </div>
+          <div class="card-desc" style="text-align:center">Tip: hacé clic en la camita o en el escritorio para verla moverse.</div>
         </div>
       </section>
 
@@ -298,6 +315,7 @@
 
   <script type="module">
     import { LumiMascot, LUMI_COLORS, LUMI_OUTFITS } from "./mascot.js";
+    import { LumiRoom } from "./room.js";
     const { invoke } = window.__TAURI__.core;
     const { listen } = window.__TAURI__.event;
     const appWindow = window.__TAURI__.window.getCurrentWindow();
@@ -307,6 +325,8 @@
     document.getElementById("btnWinMax").addEventListener("click", () => appWindow.toggleMaximize());
 
     const heroMascot = new LumiMascot(document.getElementById("heroMascot"), { size: 64, animated: true });
+    const lumiRoom = new LumiRoom(document.getElementById("lumiRoomCanvas"), { width: 520, height: 235 });
+    const roomStatusText = document.getElementById("roomStatusText");
     let cfg = await invoke("get_settings");
     const outfitMascots = [];
 
@@ -366,6 +386,7 @@
       document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");
       document.getElementById("visualTheme").value = cfg.estilo_visual || "liquid_glass";
       heroMascot.setAppearance(cfg.lumi_color, cfg.lumi_traje);
+      lumiRoom.setAppearance(cfg.lumi_color, cfg.lumi_traje);
       swatchesEl.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.key === cfg.lumi_color));
       outfitMascots.forEach(({ key, mascot, card }) => {
         mascot.setAppearance(cfg.lumi_color, key);
@@ -550,7 +571,20 @@
     }
 
     await listen("settings-updated", (ev) => { cfg = ev.payload; renderSettings(); });
-    await listen("lumi-mood", (ev) => heroMascot.setMood(ev.payload));
+    await listen("lumi-mood", (ev) => {
+      const m = ev.payload || "idle";
+      heroMascot.setMood(m);
+      lumiRoom.setMood(m);
+      const labels = {
+        listening: "🎙️ Escuchándote desde su escritorio...",
+        thinking: "💻 Trabajando e investigando en su escritorio...",
+        speaking: "💬 Respondiéndote desde su escritorio...",
+        typing: "⌨️ Leyendo lo que escribís...",
+        music: "🎵 Disfrutando música en su cuarto",
+        idle: "😴 Descansando en su camita · Cuando le pedís algo se sienta en su escritorio",
+      };
+      roomStatusText.textContent = labels[m] || labels.idle;
+    });
     await listen("hub-mic-rms", (ev) => {
       document.getElementById("micLiveFill").style.width = `${Math.round((Number(ev.payload) || 0) * 100)}%`;
     });
