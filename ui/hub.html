@@ -147,6 +147,36 @@
         </div>
 
         <div class="card">
+          <div class="card-title">💡 Luces y Casa Inteligente (Google Home / Wi-Fi)</div>
+          <div class="card-desc">Controlá tus luces (prender y apagar por voz) vía WiZ local, Home Assistant o Webhooks (IFTTT / Smart Life).</div>
+          <div class="row">
+            <span class="field-label">Conexión de luces</span>
+            <select id="smartHomeProvider">
+              <option value="">Sin configurar</option>
+              <option value="wiz_local">WiZ Wi-Fi Local (automático, sin claves)</option>
+              <option value="home_assistant">Home Assistant (local o Nabu Casa)</option>
+              <option value="webhook">Webhooks (IFTTT / Google Home / Smart Life)</option>
+            </select>
+          </div>
+          <div class="row" id="rowHaUrl">
+            <span class="field-label">URL Home Assistant</span>
+            <input id="haUrl" type="text" style="width:260px" placeholder="http://homeassistant.local:8123" />
+          </div>
+          <div class="row" id="rowHaToken">
+            <span class="field-label">Token Home Assistant</span>
+            <input id="haToken" type="password" style="width:260px" placeholder="Long-Lived Access Token..." />
+          </div>
+          <div class="row" id="rowWhOn">
+            <span class="field-label">Webhook Prender luces</span>
+            <input id="whOn" type="text" style="width:260px" placeholder="https://maker.ifttt.com/trigger/..." />
+          </div>
+          <div class="row" id="rowWhOff">
+            <span class="field-label">Webhook Apagar luces</span>
+            <input id="whOff" type="text" style="width:260px" placeholder="https://maker.ifttt.com/trigger/..." />
+          </div>
+        </div>
+
+        <div class="card">
           <div class="row">
             <div>
               <div class="card-title">📅 Google Calendar</div>
@@ -419,6 +449,11 @@
       document.getElementById("aiApiKey").value = cfg.ai_api_key;
       document.getElementById("ollamaUrl").value = cfg.ollama_url;
       document.getElementById("spClientId").value = cfg.spotify_client_id || "";
+      document.getElementById("smartHomeProvider").value = cfg.smart_home_provider || "";
+      document.getElementById("haUrl").value = cfg.ha_url || "";
+      document.getElementById("haToken").value = cfg.ha_token || "";
+      document.getElementById("whOn").value = cfg.light_webhook_on || "";
+      document.getElementById("whOff").value = cfg.light_webhook_off || "";
 
       document.getElementById("chkWake").checked = cfg.wake_word_activo;
       document.getElementById("chkRead").checked = cfg.leer_respuestas;
@@ -456,10 +491,16 @@
     }
 
     function updateConditionalUI() {
-      // 1. Conexiones -> Cerebro IA
+      // 1. Conexiones -> Cerebro IA y Luces
       const isOllama = cfg.ai_provider === "ollama";
       setRowVisible("rowAiApiKey", !isOllama);
       setRowVisible("rowOllamaUrl", isOllama);
+
+      const sh = cfg.smart_home_provider || "";
+      setRowVisible("rowHaUrl", sh === "home_assistant");
+      setRowVisible("rowHaToken", sh === "home_assistant");
+      setRowVisible("rowWhOn", sh === "webhook");
+      setRowVisible("rowWhOff", sh === "webhook");
 
       // 2. Voz y Lumi
       const wakeOn = Boolean(cfg.wake_word_activo);
@@ -503,6 +544,11 @@
     bind("aiApiKey", "change", (t) => cfg.ai_api_key = t.value.trim());
     bind("ollamaUrl", "change", (t) => cfg.ollama_url = t.value.trim());
     bind("spClientId", "change", (t) => cfg.spotify_client_id = t.value.trim());
+    bind("smartHomeProvider", "change", (t) => cfg.smart_home_provider = t.value);
+    bind("haUrl", "change", (t) => cfg.ha_url = t.value.trim());
+    bind("haToken", "change", (t) => cfg.ha_token = t.value.trim());
+    bind("whOn", "change", (t) => cfg.light_webhook_on = t.value.trim());
+    bind("whOff", "change", (t) => cfg.light_webhook_off = t.value.trim());
 
     document.getElementById("lnkSpDev").addEventListener("click", (e) => {
       e.preventDefault();

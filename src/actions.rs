@@ -8,6 +8,7 @@ use crate::pc_control::{
     set_volume, system_cmd, uninstall_program,
 };
 use crate::settings::{apply_windows_autostart, LumiSettings};
+use crate::smart_home::control_smart_light;
 use crate::spotify::{next_track, play_pause, prev_track, spotify_play_query, spotify_set_mode};
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -82,6 +83,12 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
             "press_key" => {
                 let keys = act["keys"].as_str().unwrap_or("");
                 let (ok, det) = press_hotkey(keys);
+                if !ok { errors.push(det); }
+            }
+            "smart_light" => {
+                let name = act["name"].as_str().unwrap_or("");
+                let on = act["on"].as_bool().unwrap_or(true);
+                let (ok, det) = control_smart_light(settings, name, on);
                 if !ok { errors.push(det); }
             }
             "open_chrome" => {

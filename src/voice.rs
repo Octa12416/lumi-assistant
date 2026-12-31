@@ -378,6 +378,18 @@ pub fn transcribe_wav_google(wav_bytes: Vec<u8>, lang: &str) -> String {
         return String::new();
     }
 
+    // Check that the clip actually contains speech energy before sending to Gemini (prevents silence hallucinations)
+    let mut peak: i32 = 0;
+    if wav_bytes.len() > 44 {
+        for chunk in wav_bytes[44..].chunks_exact(2) {
+            let s = i16::from_le_bytes([chunk[0], chunk[1]]) as i32;
+            peak = peak.max(s.abs());
+        }
+    }
+    if peak < 400 {
+        return String::new();
+    }
+
     let cfg = LumiSettings::load();
     let gemini_key = if cfg.ai_provider.eq_ignore_ascii_case("gemini") && !cfg.ai_api_key.trim().is_empty() {
         cfg.ai_api_key.trim().to_string()
@@ -410,7 +422,7 @@ pub fn transcribe_wav_google(wav_bytes: Vec<u8>, lang: &str) -> String {
                     "parts": [
                         {
                             "text": format!(
-                                "Transcribí con exactitud lo que dice la persona en este audio (español {lang}, puede incluir nombres de programas en inglés como Chrome, Spotify, Discord, YouTube, GeForce NOW, Fortnite, etc.). Devolvé SOLO el texto transcrito, sin comillas ni aclaraciones. Si solo hay silencio o ruido, devolvé vacío."
+                                "Transcribí literalmente lo que dice la voz humana en este audio (idioma {lang}). Devolvé SOLO las palabras dichas, sin comillas ni explicaciones. Si no hay habla clara, solo ruido o silencio, devolvé exactamente: SILENCIO. Nunca inventes palabras."
                             )
                         },
                         {
@@ -436,7 +448,11 @@ pub fn transcribe_wav_google(wav_bytes: Vec<u8>, lang: &str) -> String {
                     if resp.status().is_success() {
                         if let Ok(val) = resp.json::<serde_json::Value>() {
                             if let Some(t) = val["candidates"][0]["content"]["parts"][0]["text"].as_str() {
-                                return t.trim().trim_matches('"').to_string();
+                                let clean = t.trim().trim_matches('"').trim();
+                                if clean.eq_ignore_ascii_case("silencio") || clean.is_empty() {
+                                    return String::new();
+                                }
+                                return clean.to_string();
                             }
                         }
                         break;
@@ -484,7 +500,10 @@ pub fn extract_wake_command(text: &str, wake_words: &[String]) -> (bool, String)
     }
 
     // Phonetic variants that Spanish offline STT (Vosk) produces when hearing "Lumi"
-    let two_word_splits = [("lu", "mi"), ("lo", "mi"), ("el", "lumi"), ("la", "lumi"), ("a", "lumi")];
+    let two_word_splits = [
+        ("lu", "mi"), ("lo", "mi"), ("lo", "me"), ("los", "me"), ("lu", "me"),
+        ("el", "lumi"), ("la", "lumi"), ("a", "lumi"),
+    ];
     if norm_words.len() >= 2 {
         for i in 0..norm_words.len().min(4).saturating_sub(1) {
             if two_word_splits.contains(&(norm_words[i], norm_words[i + 1])) {
@@ -499,7 +518,7 @@ pub fn extract_wake_command(text: &str, wake_words: &[String]) -> (bool, String)
 
     let variants = [
         "lumi", "lumy", "lummi", "loomi", "bloomy", "lumis", "luni", "alumi", "ilumi",
-        "lumen", "lume", "lomi", "mumi", "numi", "dumi", "rumi", "yumi", "gumi", "lumin",
+        "lumen", "lume", "lomi", "mumi", "numi", "dumi", "rumi", "rummy", "yumi", "gumi", "lumin",
         "lunes", "luna", "loma", "plumi", "clumi", "glumi",
     ];
     for (idx, tok) in norm_words.iter().take(4).enumerate() {
@@ -589,6 +608,8 @@ where
     while keep_going() {
         std::thread::sleep(Duration::from_millis(25));
     }
+    // Brief 180ms post-roll so releasing F8 slightly early never cuts off the last word
+    std::thread::sleep(Duration::from_millis(180));
     drop(stream);
 
     let samples = buf.lock().ok()?.clone();

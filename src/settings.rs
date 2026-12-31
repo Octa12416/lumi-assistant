@@ -146,6 +146,18 @@ pub struct LumiSettings {
     pub spotify_refresh_token: String,
     #[serde(default)]
     pub spotify_token_expires_at: i64,
+
+    // Smart Home / Lights (none | wiz_local | home_assistant | webhook)
+    #[serde(default)]
+    pub smart_home_provider: String,
+    #[serde(default)]
+    pub ha_url: String,
+    #[serde(default)]
+    pub ha_token: String,
+    #[serde(default)]
+    pub light_webhook_on: String,
+    #[serde(default)]
+    pub light_webhook_off: String,
 }
 
 impl Default for LumiSettings {
@@ -190,6 +202,11 @@ impl Default for LumiSettings {
             spotify_access_token: String::new(),
             spotify_refresh_token: String::new(),
             spotify_token_expires_at: 0,
+            smart_home_provider: String::new(),
+            ha_url: String::new(),
+            ha_token: String::new(),
+            light_webhook_on: String::new(),
+            light_webhook_off: String::new(),
         }
     }
 }

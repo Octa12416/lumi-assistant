@@ -289,6 +289,7 @@ ACCIONES REALES QUE PODÉS EMITIR AL FINAL DE TU RESPUESTA:
 - Interactuar visualmente en la pantalla del usuario (ver pantalla, hacer clic, escribir, abrir un chat dentro de Antigravity/Discord/etc.): [[ACTION:{{"type":"gui_task","goal":"descripción exacta de lo que hay que hacer en pantalla"}}]]
 - Escribir texto directo donde esté el cursor: [[ACTION:{{"type":"type_text","text":"...","enter":true}}]]
 - Presionar un atajo de teclado (ej. "ctrl+n", "ctrl+l", "enter"): [[ACTION:{{"type":"press_key","keys":"ctrl+n"}}]]
+- Prender o apagar luces de la casa (on: true para prender, false para apagar; name: nombre de la habitación o "todas"): [[ACTION:{{"type":"smart_light","name":"todas","on":false}}]]
 - Abrir Google Chrome: [[ACTION:{{"type":"open_chrome"}}]]
 - Abrir una web o búsqueda en Chrome: [[ACTION:{{"type":"open_url","url":"https://..."}}]]
 - Abrir CUALQUIER programa o juego en Windows: [[ACTION:{{"type":"open_app","app":"Nombre del programa o juego"}}]]

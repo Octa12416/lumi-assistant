@@ -7,6 +7,7 @@ mod edge_drm;
 mod gui_agent;
 mod pc_control;
 mod settings;
+mod smart_home;
 mod spotify;
 mod voice;
 mod vosk_stt;
