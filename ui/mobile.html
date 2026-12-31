@@ -3,216 +3,336 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0D0A09" />
+  <meta name="theme-color" content="#0A0706" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Lumi" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.ico" />
-  <title>Lumi Mobile</title>
+  <title>Lumi</title>
   <style>
     :root {
-      --bg: #0B0807;
-      --glass: rgba(34, 25, 20, 0.72);
+      --bg: #0A0706;
+      --glass: rgba(34, 24, 19, 0.72);
       --border: rgba(255, 255, 255, 0.14);
       --accent: #FB923C;
       --accent-strong: #F97316;
       --text: #FFF7ED;
       --muted: #B8A394;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 50% 0%, #24160F 0%, var(--bg) 62%);
+      background: radial-gradient(circle at 50% 42%, #291810 0%, #120B08 48%, var(--bg) 100%);
       color: var(--text);
       height: 100dvh;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
-    }
-    header {
-      padding: max(14px, env(safe-area-inset-top)) 18px 8px;
-      display: flex;
-      flex-direction: column;
       align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
+      justify-content: space-between;
+      overflow: hidden;
+      padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
     }
-    .mascot-ring {
-      width: 118px;
-      height: 118px;
-      border-radius: 34px;
+
+    .top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .status-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
       background: var(--glass);
       border: 1px solid var(--border);
-      box-shadow: 0 12px 34px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 6px 13px;
+      border-radius: 999px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 99px;
+      background: #4ADE80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+    }
+    .status-dot.off { background: #F87171; box-shadow: none; }
+    .status-dot.rec { background: #FF5722; box-shadow: 0 0 12px #FF5722; animation: blink 0.9s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.35} }
+
+    .mini-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      font-size: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.25s cubic-bezier(0.22,1.2,0.36,1), border-color 0.25s;
+      cursor: pointer;
     }
-    .mascot-ring.listening { border-color: #FF5722; box-shadow: 0 0 28px rgba(255,87,34,0.45); transform: scale(1.05); }
-    .mascot-ring.thinking  { border-color: #FBBF24; }
-    .mascot-ring.speaking  { border-color: #FB923C; box-shadow: 0 0 24px rgba(251,146,60,0.38); }
-    .status-pill {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      background: rgba(255,255,255,0.06);
-      border: 1px solid var(--border);
-      padding: 4px 12px;
-      border-radius: 999px;
-    }
-    .quick-strip {
+    .mini-icon-btn:active { transform: scale(0.92); }
+
+    /* FRONT & CENTER LUMI STAGE */
+    .stage {
+      flex: 1;
+      width: 100%;
       display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 8px 16px;
-      flex-shrink: 0;
-      scrollbar-width: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      position: relative;
     }
-    .quick-strip::-webkit-scrollbar { display: none; }
-    .q-chip {
-      flex-shrink: 0;
-      padding: 7px 12px;
+    .lumi-orb {
+      position: relative;
+      width: 230px;
+      height: 230px;
+      border-radius: 68px;
+      background: linear-gradient(155deg, rgba(54, 38, 30, 0.52), rgba(18, 13, 11, 0.76));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.3s cubic-bezier(0.22, 1.2, 0.36, 1), border-color 0.25s, box-shadow 0.25s;
+    }
+    .lumi-orb:active { transform: scale(0.96); }
+    .lumi-orb.listening {
+      border-color: rgba(255, 87, 34, 0.85);
+      box-shadow: 0 0 54px rgba(255, 87, 34, 0.42), 0 24px 64px rgba(0,0,0,0.6);
+      transform: scale(1.04);
+    }
+    .lumi-orb.thinking {
+      border-color: rgba(251, 191, 36, 0.75);
+      box-shadow: 0 0 44px rgba(251, 191, 36, 0.28), 0 24px 64px rgba(0,0,0,0.6);
+    }
+    .lumi-orb.speaking {
+      border-color: rgba(251, 146, 60, 0.85);
+      box-shadow: 0 0 50px rgba(251, 146, 60, 0.38), 0 24px 64px rgba(0,0,0,0.6);
+    }
+
+    .ring-wave {
+      position: absolute;
+      inset: -14px;
+      border-radius: 78px;
+      border: 2px solid rgba(251, 146, 60, 0.0);
+      pointer-events: none;
+    }
+    .lumi-orb.listening .ring-wave {
+      border-color: rgba(255, 87, 34, 0.5);
+      animation: ripple 1.5s ease-out infinite;
+    }
+    .lumi-orb.speaking .ring-wave {
+      border-color: rgba(251, 146, 60, 0.45);
+      animation: ripple 1.8s ease-out infinite;
+    }
+    @keyframes ripple {
+      0%   { transform: scale(0.96); opacity: 0.9; }
+      100% { transform: scale(1.16); opacity: 0; }
+    }
+
+    .subtitle {
+      min-height: 54px;
+      max-width: 320px;
+      text-align: center;
+      font-size: 16px;
+      line-height: 1.42;
+      font-weight: 500;
+      color: var(--text);
+      opacity: 0.94;
+      padding: 0 8px;
+      transition: opacity 0.25s;
+    }
+    .heard-hint {
+      font-size: 12.5px;
+      color: var(--accent);
+      min-height: 18px;
+      text-align: center;
+      opacity: 0.85;
+    }
+
+    /* BOTTOM CONTROLS */
+    .bottom-dock {
+      width: 100%;
+      max-width: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 10px 14px;
       border-radius: 999px;
       background: var(--glass);
       border: 1px solid var(--border);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+    }
+    .dock-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
       color: var(--text);
-      font-size: 12px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s;
+    }
+    .dock-btn:active { transform: scale(0.9); }
+    .dock-btn.primary {
+      width: 60px;
+      height: 60px;
+      font-size: 24px;
+      background: linear-gradient(135deg, var(--accent-strong), var(--accent));
+      color: #160D08;
+      box-shadow: 0 6px 20px rgba(249, 115, 22, 0.45);
+    }
+    .dock-btn.primary.active {
+      background: linear-gradient(135deg, #EF4444, #FF5722);
+      color: #fff;
+    }
+
+    /* SLIDE-UP DRAWERS (Lights / Type) */
+    .drawer {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      background: rgba(22, 16, 13, 0.96);
+      border: 1px solid rgba(251, 146, 60, 0.35);
+      border-radius: 26px;
+      padding: 16px;
+      backdrop-filter: blur(26px);
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 20;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+    }
+    .drawer.open { display: flex; }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+    .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .q-chip {
+      padding: 9px 13px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
     }
-    .q-chip:active { transform: scale(0.95); background: rgba(251,146,60,0.22); border-color: var(--accent); }
-    .chat-list {
+    .q-chip:active { background: rgba(251,146,60,0.28); border-color: var(--accent); }
+    .type-row { display: flex; gap: 8px; }
+    .type-input {
       flex: 1;
-      overflow-y: auto;
-      padding: 8px 16px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .msg {
-      max-width: 86%;
-      padding: 10px 14px;
-      border-radius: 18px;
-      font-size: 14px;
-      line-height: 1.42;
-      word-break: break-word;
-    }
-    .msg.user {
-      align-self: flex-end;
-      background: linear-gradient(135deg, var(--accent-strong), var(--accent));
-      color: #160D08;
-      font-weight: 600;
-      border-bottom-right-radius: 6px;
-    }
-    .msg.lumi {
-      align-self: flex-start;
-      background: var(--glass);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-bottom-left-radius: 6px;
-    }
-    footer {
-      padding: 10px 14px max(14px, env(safe-area-inset-bottom));
-      background: rgba(13, 10, 9, 0.88);
-      border-top: 1px solid var(--border);
-      backdrop-filter: blur(20px);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    .input-box {
-      flex: 1;
-      background: rgba(255,255,255,0.07);
+      background: rgba(255,255,255,0.08);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 11px 16px;
+      padding: 11px 15px;
       color: var(--text);
       font-size: 15px;
       outline: none;
+      user-select: text;
     }
-    .input-box:focus { border-color: var(--accent); }
-    .fab {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: none;
-      background: linear-gradient(135deg, var(--accent-strong), var(--accent));
-      color: #160D08;
-      font-size: 19px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    .fab.sec {
-      background: var(--glass);
-      border: 1px solid var(--border);
-      color: var(--accent);
-    }
-    .fab:active { transform: scale(0.92); }
-    .fab.rec { background: #EF4444; color: #fff; animation: pulse 1s infinite; }
-    @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0.5)} 50%{box-shadow:0 0 0 12px rgba(239,68,68,0)} }
+    .type-input:focus { border-color: var(--accent); }
   </style>
 </head>
 <body>
-  <header>
-    <div id="mascotRing" class="mascot-ring">
+  <div class="top-bar">
+    <div class="status-chip">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusText">Conectando...</span>
+    </div>
+    <button id="btnAudio" class="mini-icon-btn" title="Voz">🔊</button>
+  </div>
+
+  <main class="stage">
+    <div id="lumiOrb" class="lumi-orb">
+      <div class="ring-wave"></div>
       <canvas id="mobileMascot"></canvas>
     </div>
-    <div id="statusPill" class="status-pill">Conectando con tu PC...</div>
-  </header>
+    <div id="heardHint" class="heard-hint">Decí "Lumi" o tocá el micrófono</div>
+    <div id="subtitle" class="subtitle"></div>
+  </main>
 
-  <div id="quickStrip" class="quick-strip"></div>
-  <main id="chatList" class="chat-list"></main>
+  <nav class="bottom-dock">
+    <button id="btnLights" class="dock-btn" title="Luces y PC">💡</button>
+    <button id="btnMic" class="dock-btn primary" title="Hablar con Lumi">🎤</button>
+    <button id="btnType" class="dock-btn" title="Escribir">⌨️</button>
+  </nav>
 
-  <footer>
-    <button id="btnAudioToggle" class="fab sec" title="Voz de Lumi">🔊</button>
-    <input id="msgInput" class="input-box" type="text" placeholder="Pedile algo a Lumi..." autocomplete="off" />
-    <button id="btnMic" class="fab sec" title="Hablar">🎤</button>
-    <button id="btnSend" class="fab" title="Enviar">➤</button>
-  </footer>
+  <!-- Quick Lights & PC Drawer -->
+  <div id="lightsDrawer" class="drawer">
+    <div class="drawer-head">
+      <span>💡 Luces y Controles Rápidos</span>
+      <button class="mini-icon-btn" id="closeLights">✕</button>
+    </div>
+    <div id="quickChips" class="chip-grid"></div>
+  </div>
+
+  <!-- Optional Type Drawer -->
+  <div id="typeDrawer" class="drawer">
+    <div class="drawer-head">
+      <span>⌨️ Escribirle a Lumi</span>
+      <button class="mini-icon-btn" id="closeType">✕</button>
+    </div>
+    <div class="type-row">
+      <input id="msgInput" class="type-input" type="text" placeholder="Pedile algo a Lumi..." />
+      <button id="btnSend" class="dock-btn primary" style="width:44px;height:44px;font-size:18px">➤</button>
+    </div>
+  </div>
 
   <script type="module">
     import { LumiMascot } from "/mascot.js";
 
-    // Persist token in localStorage so the installed PWA remembers pairing automatically
     const params = new URLSearchParams(location.search);
     if (params.get("t")) localStorage.setItem("lumi_token", params.get("t"));
     const token = localStorage.getItem("lumi_token") || "";
 
-    const mascotRing = document.getElementById("mascotRing");
-    const statusPill = document.getElementById("statusPill");
-    const quickStrip = document.getElementById("quickStrip");
-    const chatList = document.getElementById("chatList");
-    const msgInput = document.getElementById("msgInput");
+    const lumiOrb = document.getElementById("lumiOrb");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const heardHint = document.getElementById("heardHint");
+    const subtitle = document.getElementById("subtitle");
     const btnMic = document.getElementById("btnMic");
-    const btnSend = document.getElementById("btnSend");
-    const btnAudioToggle = document.getElementById("btnAudioToggle");
+    const btnAudio = document.getElementById("btnAudio");
+    const lightsDrawer = document.getElementById("lightsDrawer");
+    const typeDrawer = document.getElementById("typeDrawer");
+    const quickChips = document.getElementById("quickChips");
+    const msgInput = document.getElementById("msgInput");
 
-    const mascot = new LumiMascot(document.getElementById("mobileMascot"), { size: 96, animated: true });
+    const mascot = new LumiMascot(document.getElementById("mobileMascot"), { size: 184, animated: true });
     let audioEnabled = localStorage.getItem("lumi_mobile_audio") !== "0";
-    btnAudioToggle.textContent = audioEnabled ? "🔊" : "🔇";
+    btnAudio.textContent = audioEnabled ? "🔊" : "🔇";
 
-    function setMood(m, label) {
-      mascot.setMood(m);
-      mascotRing.classList.remove("listening", "thinking", "speaking");
-      if (["listening", "thinking", "speaking"].includes(m)) mascotRing.classList.add(m);
-      if (label) statusPill.textContent = label;
+    function setMood(mood, label) {
+      mascot.setMood(mood);
+      lumiOrb.classList.remove("listening", "thinking", "speaking");
+      statusDot.classList.remove("off", "rec");
+      if (["listening", "thinking", "speaking"].includes(mood)) lumiOrb.classList.add(mood);
+      if (mood === "listening") statusDot.classList.add("rec");
+      if (mood === "error") statusDot.classList.add("off");
+      if (label) statusText.textContent = label;
     }
 
-    function addMsg(role, text) {
-      const el = document.createElement("div");
-      el.className = `msg ${role}`;
-      el.textContent = text;
-      chatList.appendChild(el);
-      chatList.scrollTop = chatList.scrollHeight;
-    }
+    // Native Android bridge hooks (called by LumiMobile.apk!)
+    window.__lumiNativeMood = (m, lbl) => setMood(m, lbl);
+    window.__lumiNativeHeard = (txt) => { heardHint.textContent = txt ? `“${txt}”` : ""; };
+    window.__lumiNativeCommand = (txt) => sendText(txt);
 
     async function api(path, method = "GET", body = null) {
       const opts = { method, headers: { "X-Lumi-Token": token, "Content-Type": "application/json" } };
@@ -221,110 +341,140 @@
       return r.json();
     }
 
-    function buildQuickChips(lights) {
-      quickStrip.innerHTML = "";
-      const addChip = (label, fn) => {
-        const b = document.createElement("button");
-        b.className = "q-chip";
-        b.textContent = label;
-        b.addEventListener("click", fn);
-        quickStrip.appendChild(b);
-      };
-      if (lights && lights.length > 0) {
-        addChip("💡 Prender todas", () => toggleLight("todas", true));
-        addChip("🌙 Apagar todas", () => toggleLight("todas", false));
-        lights.forEach((name) => {
-          addChip(`💡 ${name} ON`, () => toggleLight(name, true));
-          addChip(`🌑 ${name} OFF`, () => toggleLight(name, false));
-        });
-      }
-      addChip("⏯️ Play/Pausa", () => quickCmd("media_play"));
-      addChip("⏭️ Siguiente", () => quickCmd("media_next"));
-      addChip("🖥️ Apagar monitor", () => quickCmd("screen_off"));
-      addChip("🔒 Bloquear PC", () => quickCmd("lock_pc"));
-    }
-
-    async function toggleLight(name, on) {
-      setMood("thinking", on ? `Prendiendo ${name}...` : `Apagando ${name}...`);
-      const res = await api("/api/light", "POST", { name, on });
-      addMsg("lumi", res.message || "Listo.");
-      setMood("idle", "Lumi conectado a tu PC");
-    }
-
-    async function quickCmd(cmd) {
-      const res = await api("/api/quick", "POST", { cmd });
-      statusPill.textContent = res.message || "Listo";
-      setTimeout(() => { statusPill.textContent = "Lumi conectado a tu PC"; }, 2200);
-    }
-
     async function sendText(txt) {
       const clean = (txt || "").trim();
       if (!clean) return;
-      addMsg("user", clean);
-      setMood("thinking", "Lumi está pensando...");
+      heardHint.textContent = `“${clean}”`;
+      subtitle.textContent = "";
+      setMood("thinking", "Pensando...");
       try {
         const res = await api("/api/chat", "POST", { text: clean, audio: audioEnabled });
         const reply = res.reply || res.error || "Listo.";
-        addMsg("lumi", reply);
+        subtitle.textContent = reply;
         if (res.audio_b64 && audioEnabled) {
-          setMood("speaking", "Lumi hablando...");
-          const audio = new Audio(`data:audio/mpeg;base64,${res.audio_b64}`);
-          audio.onended = () => setMood("idle", "Lumi conectado a tu PC");
-          audio.onerror = () => setMood("idle", "Lumi conectado a tu PC");
-          audio.play().catch(() => setMood("idle", "Lumi conectado a tu PC"));
+          setMood("speaking", "Hablando...");
+          if (window.LumiAndroid && window.LumiAndroid.playAudioBase64) {
+            window.LumiAndroid.playAudioBase64(res.audio_b64);
+          } else {
+            const audio = new Audio(`data:audio/mpeg;base64,${res.audio_b64}`);
+            audio.onended = () => setMood("idle", "Escuchando 'Lumi'");
+            audio.onerror = () => setMood("idle", "Escuchando 'Lumi'");
+            audio.play().catch(() => setMood("idle", "Escuchando 'Lumi'"));
+          }
         } else {
-          setMood("idle", "Lumi conectado a tu PC");
+          setMood("idle", window.LumiAndroid ? "Escuchando 'Lumi'" : "Lista");
+          if (window.LumiAndroid && window.LumiAndroid.resumeWakeWord) window.LumiAndroid.resumeWakeWord();
         }
-      } catch (e) {
-        addMsg("lumi", "No pude conectar con tu PC. Verificá que Lumi esté abierto y en el mismo Wi-Fi.");
-        setMood("error", "Sin conexión con la PC");
+      } catch {
+        subtitle.textContent = "No pude conectar con tu PC. Revisá el Wi-Fi.";
+        setMood("error", "Sin conexión");
+        if (window.LumiAndroid && window.LumiAndroid.resumeWakeWord) window.LumiAndroid.resumeWakeWord();
       }
     }
 
-    btnSend.addEventListener("click", () => { const t = msgInput.value; msgInput.value = ""; sendText(t); });
-    msgInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { const t = msgInput.value; msgInput.value = ""; sendText(t); } });
-    btnAudioToggle.addEventListener("click", () => {
-      audioEnabled = !audioEnabled;
-      localStorage.setItem("lumi_mobile_audio", audioEnabled ? "1" : "0");
-      btnAudioToggle.textContent = audioEnabled ? "🔊" : "🔇";
-    });
-
-    // Mobile voice input using built-in phone Speech Recognition (instant, zero latency!)
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let rec = null;
-    let listening = false;
-    btnMic.addEventListener("click", () => {
-      if (!SpeechRec) {
-        addMsg("lumi", "Tu navegador móvil no soporta dictado directo por HTTP; podés escribirme o usar el micrófono del teclado.");
+    function triggerListen() {
+      if (window.LumiAndroid && window.LumiAndroid.startListenNow) {
+        window.LumiAndroid.startListenNow();
         return;
       }
-      if (listening && rec) { rec.stop(); return; }
-      rec = new SpeechRec();
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        typeDrawer.classList.add("open");
+        msgInput.focus();
+        return;
+      }
+      const rec = new SpeechRec();
       rec.lang = "es-AR";
-      rec.interimResults = false;
-      rec.onstart = () => { listening = true; btnMic.classList.add("rec"); setMood("listening", "Escuchándote..."); };
-      rec.onend = () => { listening = false; btnMic.classList.remove("rec"); };
-      rec.onresult = (ev) => {
-        const spoken = ev.results[0][0].transcript;
-        if (spoken) sendText(spoken);
-      };
-      rec.onerror = () => { listening = false; btnMic.classList.remove("rec"); setMood("idle", "Lumi conectado a tu PC"); };
+      rec.onstart = () => { btnMic.classList.add("active"); setMood("listening", "Escuchándote..."); };
+      rec.onend = () => { btnMic.classList.remove("active"); };
+      rec.onresult = (ev) => { const s = ev.results[0][0].transcript; if (s) sendText(s); };
+      rec.onerror = () => { btnMic.classList.remove("active"); setMood("idle", "Lista"); };
       rec.start();
+    }
+
+    lumiOrb.addEventListener("click", triggerListen);
+    btnMic.addEventListener("click", triggerListen);
+    document.querySelector(".status-chip").addEventListener("click", () => {
+      if (window.LumiAndroid && window.LumiAndroid.openSettings) {
+        window.LumiAndroid.openSettings();
+      }
     });
+    btnAudio.addEventListener("click", () => {
+      audioEnabled = !audioEnabled;
+      localStorage.setItem("lumi_mobile_audio", audioEnabled ? "1" : "0");
+      btnAudio.textContent = audioEnabled ? "🔊" : "🔇";
+    });
+
+    document.getElementById("btnLights").addEventListener("click", () => {
+      typeDrawer.classList.remove("open");
+      lightsDrawer.classList.toggle("open");
+    });
+    document.getElementById("closeLights").addEventListener("click", () => lightsDrawer.classList.remove("open"));
+
+    document.getElementById("btnType").addEventListener("click", () => {
+      lightsDrawer.classList.remove("open");
+      typeDrawer.classList.toggle("open");
+      if (typeDrawer.classList.contains("open")) msgInput.focus();
+    });
+    document.getElementById("closeType").addEventListener("click", () => typeDrawer.classList.remove("open"));
+
+    document.getElementById("btnSend").addEventListener("click", () => {
+      const t = msgInput.value; msgInput.value = "";
+      typeDrawer.classList.remove("open");
+      sendText(t);
+    });
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const t = msgInput.value; msgInput.value = "";
+        typeDrawer.classList.remove("open");
+        sendText(t);
+      }
+    });
+
+    function buildChips(lights) {
+      quickChips.innerHTML = "";
+      const add = (lbl, fn) => {
+        const b = document.createElement("button");
+        b.className = "q-chip";
+        b.textContent = lbl;
+        b.addEventListener("click", fn);
+        quickChips.appendChild(b);
+      };
+      if (lights && lights.length) {
+        add("💡 Prender todas", () => toggleLight("todas", true));
+        add("🌙 Apagar todas", () => toggleLight("todas", false));
+        lights.forEach((n) => {
+          add(`💡 ${n}`, () => toggleLight(n, true));
+          add(`🌑 ${n}`, () => toggleLight(n, false));
+        });
+      }
+      add("⏯️ Play/Pausa", () => api("/api/quick", "POST", { cmd: "media_play" }));
+      add("⏭️ Siguiente", () => api("/api/quick", "POST", { cmd: "media_next" }));
+      add("🖥️ Apagar monitor", () => api("/api/quick", "POST", { cmd: "screen_off" }));
+      add("🔒 Bloquear PC", () => api("/api/quick", "POST", { cmd: "lock_pc" }));
+    }
+
+    async function toggleLight(name, on) {
+      lightsDrawer.classList.remove("open");
+      setMood("thinking", on ? `Prendiendo ${name}...` : `Apagando ${name}...`);
+      const r = await api("/api/light", "POST", { name, on });
+      subtitle.textContent = r.message || "Listo.";
+      setMood("idle", "Lista");
+    }
 
     // Initial sync with PC Lumi Brain
     try {
       const st = await api("/api/state");
       if (st.error) {
-        statusPill.textContent = st.error;
+        setMood("error", "Falta vincular");
+        subtitle.textContent = st.error;
       } else {
         mascot.setAppearance(st.color || "naranja", st.traje || "ninguno");
-        buildQuickChips(st.lights || []);
-        statusPill.textContent = st.media ? `🎵 ${st.media}` : "Lumi conectado a tu PC";
-        addMsg("lumi", "¡Hola! Soy Lumi en tu teléfono, conectada al mismo cerebro de tu PC. Pedime luces, música, calendario o lo que necesites.");
+        buildChips(st.lights || []);
+        setMood("idle", window.LumiAndroid ? "Escuchando 'Lumi'" : "Conectada a tu PC");
       }
     } catch {
-      statusPill.textContent = "Sin conexión · Escaneá el QR en Lumi PC";
+      setMood("error", "Sin conexión con tu PC");
     }
   </script>
 </body>
