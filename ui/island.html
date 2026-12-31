@@ -220,7 +220,7 @@
 
     function renderSpotifyWidget(tr) {
       lastSpotifyTrack = tr;
-      const allowMusic = settings.mostrar_widget_musica !== false;
+      const allowMusic = settings.mostrar_widget_musica !== false && !settings.ocultar_barra;
       if (tr && allowMusic) {
         hasSpotify = true;
         spTitle.textContent = tr.short_text;
@@ -425,6 +425,13 @@
     });
 
     await listen("spotify-update", (ev) => {
+      if (settings.ocultar_barra) {
+        lastSpotifyTrack = ev.payload;
+        hasSpotify = false;
+        spotifyMini.classList.remove("visible");
+        spotifyMini.style.display = "none";
+        return;
+      }
       renderSpotifyWidget(ev.payload);
       syncWindowSize();
     });
@@ -445,7 +452,7 @@
     });
 
     await listen("volume-hud", (ev) => {
-      if (settings.mostrar_hud_volumen === false || expanded) return;
+      if (settings.mostrar_hud_volumen === false || expanded || settings.ocultar_barra) return;
       const { volume_pct, muted } = ev.payload || {};
       const pct = Math.max(0, Math.min(100, Number(volume_pct) || 0));
       volHudIcon.textContent = muted || pct === 0 ? "🔇" : pct < 35 ? "🔈" : pct < 70 ? "🔉" : "🔊";
