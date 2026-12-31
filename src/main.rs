@@ -5,6 +5,7 @@ mod ai;
 mod app_launcher;
 mod edge_drm;
 mod gui_agent;
+mod mobile_server;
 mod pc_control;
 mod settings;
 mod smart_home;
@@ -694,6 +695,12 @@ async fn check_github_updates() -> UpdateInfo {
 }
 
 #[tauri::command]
+fn get_mobile_server_info(state: State<AppState>) -> mobile_server::MobileServerInfo {
+    let cfg = state.settings.lock().unwrap();
+    mobile_server::get_mobile_info(&cfg)
+}
+
+#[tauri::command]
 async fn smart_home_discover_tuya(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let cfg = state.settings.lock().unwrap().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -802,6 +809,37 @@ fn spawn_background_services(
                 )
             });
         });
+    }
+
+    // 1b. Start Lumi Mobile LAN companion server (PWA + API sharing exact same Lumi Brain)
+    {
+        let app_mob = app.clone();
+        let set_mob = settings.clone();
+        let wa_mob = whatsapp.clone();
+        let busy_mob = busy.clone();
+        let sp_mob = speaking.clone();
+        let hist_mob = history.clone();
+        let hist_read = history.clone();
+        mobile_server::start_mobile_server(
+            settings.clone(),
+            move |cmd| {
+                process_user_prompt(
+                    &app_mob,
+                    &set_mob,
+                    &wa_mob,
+                    &busy_mob,
+                    &sp_mob,
+                    &hist_mob,
+                    cmd,
+                    false,
+                    false,
+                )
+            },
+            move || {
+                let h = hist_read.lock().unwrap().clone();
+                serde_json::to_value(h).unwrap_or_else(|_| serde_json::json!([]))
+            },
+        );
     }
 
     // 2. Spotify poller (every 2.5s) + Fullscreen z-order watcher (every 250ms)
@@ -1287,6 +1325,7 @@ fn main() {
             spotify_connect,
             spotify_disconnect,
             check_github_updates,
+            get_mobile_server_info,
             smart_home_discover_tuya,
             test_tts_voice,
             fetch_el_voices,

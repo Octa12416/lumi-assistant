@@ -232,6 +232,32 @@ fn speak_windows_sapi_fallback(text: &str) {
         .output();
 }
 
+/// Synthesizes speech to raw MP3 bytes (ElevenLabs or Edge Neural) so Lumi Mobile can play the exact same voice on the phone.
+pub fn synthesize_tts_mp3_bytes(text: &str, settings: &LumiSettings) -> Option<Vec<u8>> {
+    let spoken = prepare_text_for_speech(text);
+    if spoken.is_empty() {
+        return None;
+    }
+    if settings.proveedor_voz == "elevenlabs" && !settings.elevenlabs_api_key.trim().is_empty() {
+        if let Ok(b) = synthesize_elevenlabs(&spoken, settings) {
+            return Some(b);
+        }
+    }
+    if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        if let Ok(b) = rt.block_on(synthesize_edge_tts_async(
+            &spoken,
+            &settings.voz_neural,
+            &settings.rate_str(),
+        )) {
+            return Some(b);
+        }
+    }
+    None
+}
+
 pub fn speak<F1, F2>(text: &str, settings: &LumiSettings, on_start: F1, on_end: F2)
 where
     F1: FnOnce(),

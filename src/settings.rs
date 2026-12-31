@@ -58,6 +58,10 @@ fn default_agy_path() -> String { "agy".into() }
 fn default_estilo_visual() -> String { "liquid_glass".into() }
 fn default_offset_superior_px() -> i32 { 6 }
 fn default_posicion_isla() -> String { "top_center".into() }
+fn default_mobile_port() -> u16 { 3745 }
+fn default_mobile_token() -> String {
+    uuid::Uuid::new_v4().simple().to_string().chars().take(16).collect()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LumiSettings {
@@ -166,6 +170,14 @@ pub struct LumiSettings {
     pub light_webhook_on: String,
     #[serde(default)]
     pub light_webhook_off: String,
+
+    // Lumi Mobile companion server (LAN PWA / Mobile App)
+    #[serde(default = "default_true")]
+    pub mobile_enabled: bool,
+    #[serde(default = "default_mobile_port")]
+    pub mobile_port: u16,
+    #[serde(default = "default_mobile_token")]
+    pub mobile_token: String,
 }
 
 impl Default for LumiSettings {
@@ -219,6 +231,9 @@ impl Default for LumiSettings {
             ha_token: String::new(),
             light_webhook_on: String::new(),
             light_webhook_off: String::new(),
+            mobile_enabled: true,
+            mobile_port: default_mobile_port(),
+            mobile_token: default_mobile_token(),
         }
     }
 }

@@ -110,6 +110,23 @@
         <div class="card">
           <div class="row">
             <div>
+              <div class="card-title">📱 Lumi Mobile (App para tu teléfono)</div>
+              <div id="mobStatus" class="card-desc">Escaneá el QR con tu celular (mismo Wi-Fi) e instalá Lumi en tu pantalla de inicio.</div>
+            </div>
+            <button id="btnMobCopy" class="btn">Copiar link</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <img id="mobQrImg" style="width:136px;height:136px;border-radius:12px;background:#fff;padding:6px" alt="QR Lumi Mobile" />
+            <div style="flex:1;min-width:180px;display:flex;flex-direction:column;gap:6px">
+              <div class="card-desc">Mismo cerebro, misma mascota animada, misma voz, luces Smart Life y control de tu PC desde el teléfono.</div>
+              <code id="mobUrlTxt" style="font-size:11.5px;color:var(--accent);word-break:break-all;user-select:text"></code>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div>
               <div class="card-title">💬 WhatsApp (Tu chat propio)</div>
               <div id="waStatus" class="card-desc">Verificando estado...</div>
             </div>
@@ -718,7 +735,22 @@
       document.getElementById("waStatus").textContent = msg;
     });
 
+    let mobileUrlCache = "";
+    document.getElementById("btnMobCopy").addEventListener("click", async () => {
+      if (!mobileUrlCache) return;
+      await navigator.clipboard.writeText(mobileUrlCache);
+      const b = document.getElementById("btnMobCopy");
+      b.textContent = "✓ Copiado";
+      setTimeout(() => b.textContent = "Copiar link", 1500);
+    });
+
     async function refreshConnections() {
+      try {
+        const mob = await invoke("get_mobile_server_info");
+        mobileUrlCache = mob.url;
+        document.getElementById("mobUrlTxt").textContent = mob.url;
+        document.getElementById("mobQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(mob.url)}`;
+      } catch (_) {}
       const st = await invoke("get_connections_status");
       document.getElementById("calStatus").innerHTML = st.calendar
         ? `<span class="status-dot dot-ok"></span>Conectado (leyendo tus calendarios de Google)`
