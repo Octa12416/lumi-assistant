@@ -140,12 +140,36 @@ class MainActivity : AppCompatActivity() {
         )
         setContentView(rootFrame)
 
+        val deepUrl = extractDeepLinkUrl(intent)
         val savedUrl = getSavedUrl()
-        if (savedUrl.isNullOrBlank()) {
-            showSetup(null)
-        } else {
-            connectToUrl(savedUrl)
+        when {
+            !deepUrl.isNullOrBlank() -> {
+                saveUrl(deepUrl)
+                connectToUrl(deepUrl)
+            }
+            !savedUrl.isNullOrBlank() -> connectToUrl(savedUrl)
+            else -> showSetup(null)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val deepUrl = extractDeepLinkUrl(intent)
+        if (!deepUrl.isNullOrBlank()) {
+            saveUrl(deepUrl)
+            stopListening()
+            stopAudioPlayer()
+            connectToUrl(deepUrl)
+            Toast.makeText(this, "Conectado a tu PC", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun extractDeepLinkUrl(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "lumi" || data.host != "connect") return null
+        val raw = data.getQueryParameter("url")?.trim().orEmpty()
+        return if (raw.startsWith("http://") || raw.startsWith("https://")) raw else null
     }
 
     private fun buildSetupView(): LinearLayout {

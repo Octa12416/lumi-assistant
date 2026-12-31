@@ -12,6 +12,53 @@ use std::sync::{Arc, Mutex};
 const MOBILE_HTML: &str = include_str!("../ui/mobile.html");
 const MASCOT_JS: &str = include_str!("../ui/mascot.js");
 const ICON_ICO: &[u8] = include_bytes!("../icons/icon.ico");
+const APK_DOWNLOAD_URL: &str = "https://github.com/Octa12416/lumi-assistant/releases/download/mobile-latest/LumiMobile.apk";
+
+const PAIR_HTML: &str = r##"<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Conectar Lumi Mobile</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+      background:radial-gradient(circle at 50% 25%,rgba(255,140,36,.22),transparent 60%),#07070B;
+      color:#FFF4E8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}
+    .card{max-width:380px;width:100%;padding:28px 22px;border-radius:26px;
+      background:rgba(24,22,28,.82);border:1px solid rgba(255,140,36,.28);backdrop-filter:blur(18px)}
+    h1{margin:0 0 8px;font-size:24px}
+    p{margin:0 0 22px;font-size:14px;color:#B8B2AC;line-height:1.45}
+    .btn{display:block;width:100%;box-sizing:border-box;padding:14px 18px;border-radius:16px;
+      font-size:15px;font-weight:600;text-decoration:none;margin-bottom:10px}
+    .primary{background:#FF8C24;color:#120D08}
+    .secondary{background:rgba(255,255,255,.08);color:#FFF4E8;border:1px solid rgba(255,255,255,.14)}
+    .link{display:inline-block;margin-top:8px;font-size:13px;color:#FF8C24;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>✨ Lumi Mobile</h1>
+    <p>Abriendo la app y conectando con tu PC... Si todavía no la instalaste, te llevamos directo a descargar el APK.</p>
+    <a id="btnOpen" class="btn primary" href="#">🚀 Abrir Lumi Mobile</a>
+    <a id="btnApk" class="btn secondary" href="https://github.com/Octa12416/lumi-assistant/releases/download/mobile-latest/LumiMobile.apk">📲 Descargar LumiMobile.apk</a>
+    <a id="btnWeb" class="link" href="/">Abrir versión web en el navegador</a>
+  </div>
+  <script>
+    const apkUrl = "https://github.com/Octa12416/lumi-assistant/releases/download/mobile-latest/LumiMobile.apk";
+    const qs = location.search || "";
+    const targetUrl = location.origin + "/" + qs;
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const intentUrl = "intent://connect?url=" + encodeURIComponent(targetUrl)
+      + "#Intent;scheme=lumi;package=com.octavio.lumi;S.browser_fallback_url="
+      + encodeURIComponent(apkUrl) + ";end";
+    document.getElementById("btnOpen").href = isAndroid ? intentUrl : ("lumi://connect?url=" + encodeURIComponent(targetUrl));
+    document.getElementById("btnWeb").href = targetUrl;
+    if (isAndroid) {
+      setTimeout(() => { window.location.href = intentUrl; }, 120);
+    }
+  </script>
+</body>
+</html>"##;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MobileServerInfo {
@@ -19,6 +66,8 @@ pub struct MobileServerInfo {
     pub lan_ip: String,
     pub port: u16,
     pub url: String,
+    pub pair_url: String,
+    pub apk_url: String,
     pub token: String,
 }
 
@@ -38,11 +87,14 @@ pub fn get_mobile_info(settings: &LumiSettings) -> MobileServerInfo {
     let port = if settings.mobile_port == 0 { 3745 } else { settings.mobile_port };
     let token = settings.mobile_token.clone();
     let url = format!("http://{ip}:{port}/?t={token}");
+    let pair_url = format!("http://{ip}:{port}/pair?t={token}");
     MobileServerInfo {
         enabled: settings.mobile_enabled,
         lan_ip: ip,
         port,
         url,
+        pair_url,
+        apk_url: APK_DOWNLOAD_URL.to_string(),
         token,
     }
 }
@@ -126,6 +178,13 @@ pub fn start_mobile_server<FChat, FHist>(
             // Static PWA assets (no token needed for manifest/icon/mascot.js)
             if method == "GET" && path == "/" {
                 let resp = tiny_http::Response::from_string(MOBILE_HTML)
+                    .with_header(header("Content-Type", "text/html; charset=utf-8"))
+                    .with_header(header("Cache-Control", "no-cache"));
+                let _ = req.respond(resp);
+                continue;
+            }
+            if method == "GET" && path == "/pair" {
+                let resp = tiny_http::Response::from_string(PAIR_HTML)
                     .with_header(header("Content-Type", "text/html; charset=utf-8"))
                     .with_header(header("Cache-Control", "no-cache"));
                 let _ = req.respond(resp);
