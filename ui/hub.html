@@ -97,12 +97,12 @@
             <span class="field-label">Modelo</span>
             <input id="aiModel" type="text" style="width:260px" placeholder="gemini-3.5-flash-lite" />
           </div>
-          <div class="row">
+          <div class="row" id="rowAiApiKey">
             <span class="field-label">API Key</span>
             <input id="aiApiKey" type="password" style="width:260px" placeholder="Pegá tu API Key..." />
           </div>
-          <div class="row">
-            <span class="field-label">Ollama URL (si usás local)</span>
+          <div class="row" id="rowOllamaUrl">
+            <span class="field-label">Ollama URL</span>
             <input id="ollamaUrl" type="text" style="width:260px" placeholder="http://127.0.0.1:11434" />
           </div>
         </div>
@@ -168,17 +168,17 @@
             <span class="field-label">Leer respuestas en voz alta</span>
             <input id="chkRead" type="checkbox" />
           </div>
-          <div class="row">
+          <div class="row" id="rowMicSens">
             <span class="field-label">Umbral micrófono (menor = más sensible · <span id="sensVal">110</span>)</span>
             <input id="rngSens" type="range" min="40" max="600" step="10" style="width:200px" />
           </div>
-          <div>
+          <div id="rowMicLive">
             <div class="card-desc" style="margin-bottom:4px">Nivel de micrófono en vivo:</div>
             <div class="bar-track"><div id="micLiveFill" class="bar-fill"></div></div>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="cardTts">
           <div class="card-title">Voz de Lumi (TTS)</div>
           <div class="row">
             <span class="field-label">Motor de voz</span>
@@ -187,7 +187,7 @@
               <option value="elevenlabs">ElevenLabs (Ultra natural)</option>
             </select>
           </div>
-          <div class="row">
+          <div class="row" id="rowEdgeVoice">
             <span class="field-label">Voz Neural</span>
             <select id="voiceNeural">
               <option value="es-AR-ElenaNeural">Elena · Argentina (Femenina)</option>
@@ -200,13 +200,34 @@
               <option value="es-US-PalomaNeural">Paloma · Neutro (Femenina)</option>
             </select>
           </div>
-          <div class="row">
+          <div class="row" id="rowEdgeSpeed">
             <span class="field-label">Velocidad (<span id="velVal">+8%</span>)</span>
             <input id="rngVel" type="range" min="-20" max="30" step="2" style="width:200px" />
           </div>
-          <div class="row">
+          <div class="row" id="rowElKey">
             <span class="field-label">ElevenLabs API Key</span>
-            <input id="elKey" type="password" style="width:230px" placeholder="Opcional..." />
+            <input id="elKey" type="password" style="width:230px" placeholder="Pegá tu API Key de ElevenLabs..." />
+          </div>
+          <div class="row" id="rowElVoice">
+            <span class="field-label">Voz ElevenLabs</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <select id="elVoice" style="max-width:210px">
+                <option value="EXAVITQu4vr4xnSDxMaL">Sarah · Cálida y natural</option>
+                <option value="FGY2WhTYpPnrIDTdsKH5">Laura · Expresiva</option>
+                <option value="XrExE9yKIg1WjnnlVkGX">Matilda · Clara y amigable</option>
+                <option value="pFZP5JQG7iQjIQuC4Bku">Lily · Suave</option>
+                <option value="TX3LPaxmHKxFdv7VOQHJ">Liam · Masculina natural</option>
+                <option value="iP95p4xoKVk53GoZ742B">Chris · Conversacional</option>
+              </select>
+              <button id="btnLoadElVoices" class="btn" style="padding:5px 9px;font-size:11.5px" title="Cargar voces de tu cuenta">🔄</button>
+            </div>
+          </div>
+          <div class="row" id="rowElModel">
+            <span class="field-label">Modelo ElevenLabs</span>
+            <select id="elModel">
+              <option value="eleven_flash_v2_5">Flash v2.5 (Ultra rápido · Español forzado)</option>
+              <option value="eleven_multilingual_v2">Multilingual v2 (Máxima naturalidad)</option>
+            </select>
           </div>
           <div class="row">
             <button id="btnTestVoice" class="btn btn-primary">🔊 Probar voz</button>
@@ -219,18 +240,18 @@
         <div class="card">
           <div class="card-title">Comportamiento de la Isla</div>
           <div class="row">
-            <span class="field-label">Posición de la Isla</span>
+            <span class="field-label">Ocultar la barrita (mostrar a Lumi al costado solo al hablar)</span>
+            <input id="chkHideBar" type="checkbox" />
+          </div>
+          <div class="row" id="rowIslandPos">
+            <span class="field-label" id="lblIslandPos">Posición de la Isla</span>
             <select id="islandPos">
               <option value="top_center">Centro superior</option>
               <option value="top_left">Costado superior izquierdo (abre hacia la derecha)</option>
               <option value="top_right">Costado superior derecho (abre hacia la izquierda)</option>
             </select>
           </div>
-          <div class="row">
-            <span class="field-label">Ocultar la barrita (mostrar a Lumi al costado solo al hablar)</span>
-            <input id="chkHideBar" type="checkbox" />
-          </div>
-          <div class="row">
+          <div class="row" id="rowPillMode">
             <span class="field-label">Qué mostrar minimizada</span>
             <select id="pillMode">
               <option value="lumi_y_hora">Carita de Lumi + Hora</option>
@@ -238,19 +259,19 @@
               <option value="solo_hora">Solo la hora</option>
             </select>
           </div>
-          <div class="row">
+          <div class="row" id="rowHover">
             <span class="field-label">Abrir al pasar el mouse encima</span>
             <input id="chkHover" type="checkbox" />
           </div>
-          <div class="row">
+          <div class="row" id="rowMusicWidget">
             <span class="field-label">Mostrar widget de música en la Isla</span>
             <input id="chkMusicWidget" type="checkbox" />
           </div>
-          <div class="row">
+          <div class="row" id="rowUniversalMedia">
             <span class="field-label">Media universal de Windows (YouTube, Chrome, Spotify, etc.)</span>
             <input id="chkUniversalMedia" type="checkbox" />
           </div>
-          <div class="row">
+          <div class="row" id="rowVolumeHud">
             <span class="field-label">HUD de volumen / silencio estilo iPhone en la Isla</span>
             <input id="chkVolumeHud" type="checkbox" />
           </div>
@@ -258,11 +279,11 @@
             <span class="field-label">Atajo rápido global Alt + Espacio (estilo Spotlight)</span>
             <input id="chkSpotlight" type="checkbox" />
           </div>
-          <div class="row">
+          <div class="row" id="rowTopOffset">
             <span class="field-label">Separación superior para barra/dock (<span id="topOffsetVal">6</span> px)</span>
             <input id="rngTopOffset" type="range" min="0" max="80" step="2" style="width:180px" />
           </div>
-          <div class="row">
+          <div class="row" id="rowHideFullscreen">
             <span class="field-label">Ocultar en pantalla completa (juegos / videos)</span>
             <input id="chkHideFullscreen" type="checkbox" />
           </div>
@@ -408,6 +429,8 @@
       document.getElementById("rngVel").value = cfg.velocidad_voz;
       document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`;
       document.getElementById("elKey").value = cfg.elevenlabs_api_key;
+      document.getElementById("elVoice").value = cfg.elevenlabs_voice_id || "EXAVITQu4vr4xnSDxMaL";
+      document.getElementById("elModel").value = cfg.elevenlabs_model || "eleven_flash_v2_5";
 
       document.getElementById("islandPos").value = cfg.posicion_isla || "top_center";
       document.getElementById("chkHideBar").checked = Boolean(cfg.ocultar_barra);
@@ -423,10 +446,51 @@
       document.getElementById("chkHideFullscreen").checked = cfg.ocultar_en_pantalla_completa !== false;
       document.getElementById("chkAutostart").checked = cfg.iniciar_con_windows;
       document.getElementById("chkUpdates").checked = cfg.check_updates_auto !== false;
+
+      updateConditionalUI();
+    }
+
+    function setRowVisible(id, show) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = show ? "" : "none";
+    }
+
+    function updateConditionalUI() {
+      // 1. Conexiones -> Cerebro IA
+      const isOllama = cfg.ai_provider === "ollama";
+      setRowVisible("rowAiApiKey", !isOllama);
+      setRowVisible("rowOllamaUrl", isOllama);
+
+      // 2. Voz y Lumi
+      const wakeOn = Boolean(cfg.wake_word_activo);
+      setRowVisible("rowMicSens", wakeOn);
+      setRowVisible("rowMicLive", wakeOn);
+
+      const readOn = Boolean(cfg.leer_respuestas);
+      setRowVisible("cardTts", readOn);
+
+      const isEl = cfg.proveedor_voz === "elevenlabs";
+      setRowVisible("rowEdgeVoice", !isEl);
+      setRowVisible("rowEdgeSpeed", !isEl);
+      setRowVisible("rowElKey", isEl);
+      setRowVisible("rowElVoice", isEl);
+      setRowVisible("rowElModel", isEl);
+
+      // 3. Pestaña -> ocultar opciones irrelevantes si la barrita está oculta o el widget de música apagado
+      const hideBar = Boolean(cfg.ocultar_barra);
+      const showMusic = cfg.mostrar_widget_musica !== false;
+      setRowVisible("rowIslandPos", !hideBar);
+      setRowVisible("rowPillMode", !hideBar);
+      setRowVisible("rowHover", !hideBar);
+      setRowVisible("rowMusicWidget", !hideBar);
+      setRowVisible("rowUniversalMedia", !hideBar && showMusic);
+      setRowVisible("rowVolumeHud", !hideBar);
+      setRowVisible("rowTopOffset", !hideBar);
+      setRowVisible("rowHideFullscreen", !hideBar);
     }
 
     // Bind instant auto-save inputs
-    const bind = (id, evName, fn) => document.getElementById(id).addEventListener(evName, (e) => { fn(e.target); autoSave(); });
+    const bind = (id, evName, fn) => document.getElementById(id).addEventListener(evName, (e) => { fn(e.target); updateConditionalUI(); autoSave(); });
     bind("aiProvider", "change", (t) => {
       cfg.ai_provider = t.value;
       const defaults = { gemini: "gemini-3.5-flash-lite", groq: "llama-3.3-70b-versatile", openai: "gpt-4o-mini", ollama: "qwen2.5:1.5b" };
@@ -476,6 +540,24 @@
     bind("voiceNeural", "change", (t) => cfg.voz_neural = t.value);
     bind("rngVel", "input", (t) => { cfg.velocidad_voz = Number(t.value); document.getElementById("velVal").textContent = `${cfg.velocidad_voz >= 0 ? "+" : ""}${cfg.velocidad_voz}%`; });
     bind("elKey", "change", (t) => cfg.elevenlabs_api_key = t.value.trim());
+    bind("elVoice", "change", (t) => cfg.elevenlabs_voice_id = t.value);
+    bind("elModel", "change", (t) => cfg.elevenlabs_model = t.value);
+    document.getElementById("btnLoadElVoices").addEventListener("click", async () => {
+      const key = document.getElementById("elKey").value.trim();
+      if (!key) return;
+      const btn = document.getElementById("btnLoadElVoices");
+      btn.textContent = "⏳";
+      try {
+        const list = await invoke("fetch_el_voices", { apiKey: key });
+        const sel = document.getElementById("elVoice");
+        sel.innerHTML = list.map(([id, name]) => `<option value="${id}">${name}</option>`).join("");
+        if (cfg.elevenlabs_voice_id) sel.value = cfg.elevenlabs_voice_id;
+        btn.textContent = "✓";
+      } catch (_) {
+        btn.textContent = "✕";
+      }
+      setTimeout(() => btn.textContent = "🔄", 1500);
+    });
     bind("visualTheme", "change", (t) => {
       cfg.estilo_visual = t.value;
       document.body.classList.toggle("theme-liquid-glass", cfg.estilo_visual !== "clasico");

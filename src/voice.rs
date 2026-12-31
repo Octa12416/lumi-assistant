@@ -169,9 +169,14 @@ fn synthesize_elevenlabs(text: &str, settings: &LumiSettings) -> Result<Vec<u8>,
         "https://api.elevenlabs.io/v1/text-to-speech/{}?optimize_streaming_latency=4",
         settings.elevenlabs_voice_id
     );
-    let payload = serde_json::json!({
+    let model_id = if settings.elevenlabs_model.is_empty() {
+        "eleven_flash_v2_5"
+    } else {
+        settings.elevenlabs_model.as_str()
+    };
+    let mut payload = serde_json::json!({
         "text": text,
-        "model_id": if settings.elevenlabs_model.is_empty() { "eleven_flash_v2_5" } else { &settings.elevenlabs_model },
+        "model_id": model_id,
         "voice_settings": {
             "stability": 0.48,
             "similarity_boost": 0.78,
@@ -179,6 +184,10 @@ fn synthesize_elevenlabs(text: &str, settings: &LumiSettings) -> Result<Vec<u8>,
             "use_speaker_boost": true
         }
     });
+    // Force Spanish pronunciation on Flash/Turbo v2.5 models so they never slip into an English accent
+    if model_id.contains("v2_5") {
+        payload["language_code"] = serde_json::json!("es");
+    }
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()
