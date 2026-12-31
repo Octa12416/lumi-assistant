@@ -282,13 +282,14 @@ fn process_user_prompt(
     busy.store(true, Ordering::SeqCst);
     emit_mood(app, "thinking");
 
-    let cfg_snapshot = settings_arc.lock().unwrap().clone();
-    let raw_reply = ask_ai(&clean_prompt, &cfg_snapshot);
+    // Never hold settings_arc lock during network / action / web_search / GUI execution!
+    let mut cfg_work = settings_arc.lock().unwrap().clone();
+    let raw_reply = ask_ai(&clean_prompt, &cfg_work);
 
-    let mut action_res = {
-        let mut cfg_guard = settings_arc.lock().unwrap();
-        execute_ai_actions(&raw_reply, &mut cfg_guard)
-    };
+    let mut action_res = execute_ai_actions(&raw_reply, &mut cfg_work);
+    if action_res.settings_changed {
+        *settings_arc.lock().unwrap() = cfg_work.clone();
+    }
 
     // If Lumi researched something in her invisible background workspace (web_search / read_webpage),
     // do a silent 2nd turn to answer the user directly with those real findings (zero windows opened!).
@@ -297,10 +298,8 @@ fn process_user_prompt(
             "El usuario preguntó: \"{clean_prompt}\"\n\nResultados obtenidos en tu espacio de trabajo invisible:\n{}\n\nRespondé directo al usuario en español argentino (1 a 3 frases claras y útiles) usando esta información, sin emitir más etiquetas [[ACTION:...]].",
             action_res.background_findings.join("\n\n")
         );
-        let cfg_follow = settings_arc.lock().unwrap().clone();
-        let synthesized = ask_ai(&followup_prompt, &cfg_follow);
-        let mut cfg_guard2 = settings_arc.lock().unwrap();
-        let res2 = execute_ai_actions(&synthesized, &mut cfg_guard2);
+        let synthesized = ask_ai(&followup_prompt, &cfg_work);
+        let res2 = execute_ai_actions(&synthesized, &mut cfg_work);
         action_res.clean_text = res2.clean_text;
     }
 
@@ -364,6 +363,23 @@ fn process_user_prompt(
         let reply_for_tts = action_res.clean_text.clone();
         let busy_done = busy.clone();
         std::thread::spawn(move || {
+            struct DoneGuard {
+                app: AppHandle,
+                sp: Arc<AtomicBool>,
+                busy: Arc<AtomicBool>,
+            }
+            impl Drop for DoneGuard {
+                fn drop(&mut self) {
+                    self.sp.store(false, Ordering::SeqCst);
+                    self.busy.store(false, Ordering::SeqCst);
+                    emit_mood(&self.app, "idle");
+                }
+            }
+            let _guard = DoneGuard {
+                app: app_e,
+                sp: sp_flag2,
+                busy: busy_done,
+            };
             speak(
                 &reply_for_tts,
                 &cfg_after,
@@ -371,11 +387,7 @@ fn process_user_prompt(
                     sp_flag.store(true, Ordering::SeqCst);
                     emit_mood(&app_s, "speaking");
                 },
-                move || {
-                    sp_flag2.store(false, Ordering::SeqCst);
-                    busy_done.store(false, Ordering::SeqCst);
-                    emit_mood(&app_e, "idle");
-                },
+                || {},
             );
         });
     } else {

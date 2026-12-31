@@ -230,10 +230,14 @@ where
 {
     let spoken = prepare_text_for_speech(text);
     if spoken.is_empty() {
+        on_end();
         return;
     }
     stop_speaking();
-    let _guard = SPEAK_LOCK.lock().unwrap();
+    let _guard = match SPEAK_LOCK.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
     STOP_SPEAKING.store(false, Ordering::SeqCst);
     on_start();
 
