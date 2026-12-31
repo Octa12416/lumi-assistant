@@ -1,4 +1,8 @@
 use crate::app_launcher::{open_app_or_game, open_in_chrome, play_youtube_video, refresh_apps_index, shell_open};
+use crate::gui_agent::{
+    background_read_webpage, background_web_search, press_hotkey, run_gui_task, type_unicode_text,
+    virtual_desktop_cmd,
+};
 use crate::pc_control::{
     change_volume, close_app, install_program, mute_volume, open_folder, run_powershell,
     set_volume, system_cmd, uninstall_program,
@@ -16,6 +20,7 @@ pub struct ActionResult {
     pub settings_changed: bool,
     pub open_config: bool,
     pub whatsapp_messages: Vec<String>,
+    pub background_findings: Vec<String>,
     pub had_errors: bool,
 }
 
@@ -23,6 +28,8 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
     let mut settings_changed = false;
     let mut open_config = false;
     let mut wa_msgs = Vec::new();
+    let mut bg_findings = Vec::new();
+    let mut gui_summaries = Vec::new();
     let mut errors = Vec::new();
 
     for cap in ACTION_RE.captures_iter(ai_response) {
@@ -32,6 +39,51 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
         };
         let kind = act["type"].as_str().unwrap_or("").trim().to_lowercase();
         match kind.as_str() {
+            "web_search" => {
+                let q = act["query"].as_str().unwrap_or("");
+                let (ok, det) = background_web_search(q);
+                if ok {
+                    bg_findings.push(format!("[Búsqueda en segundo plano '{q}']:\n{det}"));
+                } else {
+                    errors.push(det);
+                }
+            }
+            "read_webpage" => {
+                let url = act["url"].as_str().unwrap_or("");
+                let (ok, det) = background_read_webpage(url);
+                if ok {
+                    bg_findings.push(format!("[Contenido leído de '{url}']:\n{det}"));
+                } else {
+                    errors.push(det);
+                }
+            }
+            "virtual_desktop" => {
+                let cmd = act["cmd"].as_str().unwrap_or("");
+                let (ok, det) = virtual_desktop_cmd(cmd);
+                if !ok { errors.push(det); }
+            }
+            "gui_task" => {
+                let goal = act["goal"].as_str().unwrap_or("");
+                // Brief pause in case open_app was emitted right before gui_task
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                let (ok, det) = run_gui_task(goal, settings);
+                if ok {
+                    gui_summaries.push(det);
+                } else {
+                    errors.push(det);
+                }
+            }
+            "type_text" => {
+                let txt = act["text"].as_str().unwrap_or("");
+                let enter = act["enter"].as_bool().unwrap_or(false);
+                let (ok, det) = type_unicode_text(txt, enter);
+                if !ok { errors.push(det); }
+            }
+            "press_key" => {
+                let keys = act["keys"].as_str().unwrap_or("");
+                let (ok, det) = press_hotkey(keys);
+                if !ok { errors.push(det); }
+            }
             "open_chrome" => {
                 let (ok, det) = open_in_chrome(act["url"].as_str());
                 if !ok { errors.push(det); }
@@ -226,6 +278,8 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
     let had_errors = !errors.is_empty();
     if had_errors {
         clean_text = errors.join(" ");
+    } else if !gui_summaries.is_empty() {
+        clean_text = gui_summaries.join(" ");
     }
     if clean_text.is_empty() {
         clean_text = "Listo.".into();
@@ -236,6 +290,7 @@ pub fn execute_ai_actions(ai_response: &str, settings: &mut LumiSettings) -> Act
         settings_changed,
         open_config,
         whatsapp_messages: wa_msgs,
+        background_findings: bg_findings,
         had_errors,
     }
 }

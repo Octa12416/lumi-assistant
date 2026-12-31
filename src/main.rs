@@ -4,6 +4,7 @@ mod actions;
 mod ai;
 mod app_launcher;
 mod edge_drm;
+mod gui_agent;
 mod pc_control;
 mod settings;
 mod spotify;
@@ -288,6 +289,20 @@ fn process_user_prompt(
         let mut cfg_guard = settings_arc.lock().unwrap();
         execute_ai_actions(&raw_reply, &mut cfg_guard)
     };
+
+    // If Lumi researched something in her invisible background workspace (web_search / read_webpage),
+    // do a silent 2nd turn to answer the user directly with those real findings (zero windows opened!).
+    if !action_res.background_findings.is_empty() && !action_res.had_errors {
+        let followup_prompt = format!(
+            "El usuario preguntó: \"{clean_prompt}\"\n\nResultados obtenidos en tu espacio de trabajo invisible:\n{}\n\nRespondé directo al usuario en español argentino (1 a 3 frases claras y útiles) usando esta información, sin emitir más etiquetas [[ACTION:...]].",
+            action_res.background_findings.join("\n\n")
+        );
+        let cfg_follow = settings_arc.lock().unwrap().clone();
+        let synthesized = ask_ai(&followup_prompt, &cfg_follow);
+        let mut cfg_guard2 = settings_arc.lock().unwrap();
+        let res2 = execute_ai_actions(&synthesized, &mut cfg_guard2);
+        action_res.clean_text = res2.clean_text;
+    }
 
     if action_res.settings_changed {
         let updated = settings_arc.lock().unwrap().clone();
